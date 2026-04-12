@@ -1,0 +1,24 @@
+# ============================================================
+# RiskLabUSTA — Consolidated Project Requirements
+# ============================================================
+# Clean, no duplicates, essential packages only
+# ============================================================
+
+# Dashboard
+streamlit>=1.35.0
+
+# Data & APIs
+yfinance>=0.2.40               # Yahoo Finance (NO API key needed)
+pandas>=2.1.0
+numpy>=1.26.0
+
+# Statistics & Models
+scipy>=1.11.0
+statsmodels>=0.14.1
+arch>=6.3.0                    # GARCH models
+
+# Visualization (ready for redesign)
+plotly>=5.18.0
+
+# Utilities
+python-dotenv>=1.0.0

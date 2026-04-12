@@ -1,0 +1,885 @@
+---
+title: "Teoría del riesgo"
+#subtitle: 'Rendimiento' 
+author: "Javier Mauricio Sierra"
+#date: "2024-02-10"
+output: 
+  html_document:
+    css: ../rany_style.css
+    toc: true
+    toc_depth: 3
+    toc_float: true
+indent: true
+---
+
+```{r}
+# Crear un nuevo virtualenv
+#python3.11 -m venv ~/.virtualenvs/r-reticulate-stable
+# Forzar el uso del nuevo entorno Python estable
+#reticulate::use_python("~/.virtualenvs/r-reticulate-stable/bin/python", required = TRUE)
+
+# Verificar
+#reticulate::py_config()
+
+# Instalar arch y dependencias
+reticulate::py_install(c("numpy", "pandas","matplotlib", "arch"))
+```
+
+
+
+```{r setup, include=FALSE}
+library(reticulate)
+reticulate::use_python("~/.virtualenvs/r-reticulate-stable/bin/python", required = TRUE)
+reticulate::py_install(c("numpy", "pandas", "arch"))
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE, echo = TRUE)
+
+knitr::opts_chunk$set(echo = T,
+                      collapse = F,
+                      fig.align='center',
+                      warning=F,
+                      message=F,
+                      fig.height=6,
+                      fig.width=7.5,
+                      tidy = F,
+                      comment = "##",
+                      prompt = F,
+                      highlight=T)
+
+library(quantmod)
+library(lubridate)
+library(dplyr)
+```
+
+
+
+# Rendimiento
+
+El rendimiento en el contexto financiero se refiere a la ganancia o pérdida generada por una inversión a lo largo del tiempo. Es una medida fundamental para evaluar la eficacia de una inversión y es esencial tanto para inversionistas individuales como institucionales. El rendimiento puede expresarse en términos absolutos o relativos y se puede ajustar al riesgo para proporcionar una comparación más precisa entre diferentes inversiones.
+
+***El siguiente texto es tomado de forma literal del texto guía***
+
+El rendimiento de un activo financiero se define como el cambio de valor que se tiene en un periodo con respecto a otro, generalmente el periodo anterior.
+
+\[ r_i = \frac{\text{Valor final} - \text{Valor inicial}}{\text{Valor inicial}} \]
+
+O de otra forma, el rendimiento de un activo financiero \( i \) se puede definir como:
+
+\[ r_i = \frac{P_t - P_{t-1}}{P_{t-1}} \]
+
+Donde:
+
+\( P_t \) es el precio del activo en el periodo \( t \).
+
+\( P_{t-1} \) es el precio del activo en el periodo \( t-1 \).
+
+Ahora bien, si se considera que el activo financiero es una acción que paga un dividendo \( D_t \) en el periodo \( t \), el rendimiento puede definirse como:
+
+\[ r_i = \frac{P_t - P_{t-1} + D_t}{P_{t-1}} \]
+
+El rendimiento de los activos financieros se suele definir también como:
+
+\[ r_i = \ln \left( \frac{P_t}{P_{t-1}} \right) \]
+
+También conocido como log-rendimiento. Algunas de las razones para definir el rendimiento de esta manera son:
+
+1. Su interpretación es equivalente al rendimiento compuesto continuamente.
+2. Las series de los rendimientos son estacionarias, es decir, su media y su varianza son constantes a lo largo del tiempo.
+
+## Tipos de Rendimiento
+
+1. **Rendimiento Absoluto:** Se refiere a la ganancia o pérdida total generada por una inversión, sin tener en cuenta el período de tiempo durante el cual se ha mantenido la inversión. Se calcula como la diferencia entre el valor final de la inversión y su valor inicial.
+
+2. **Rendimiento Relativo:** Compara el rendimiento de una inversión con el de un punto de referencia o índice de mercado. Permite evaluar cómo se desempeña una inversión en comparación con el mercado en general o con inversiones similares.
+
+3. **Rendimiento Ajustado al Riesgo:** Este enfoque ajusta el rendimiento de una inversión por el nivel de riesgo asumido para generar ese rendimiento. Herramientas como el Ratio de Sharpe y el Ratio de Sortino son ejemplos comunes que permiten comparar inversiones que pueden tener diferentes niveles de volatilidad o riesgo.
+
+## Cálculo del Rendimiento
+
+El rendimiento se puede calcular de varias maneras, dependiendo del tipo de inversión y la información disponible. Dos métodos comunes son:
+
+- **Rendimiento porcentual:** Se calcula como la diferencia entre el valor final y el valor inicial de la inversión, dividida por el valor inicial, todo esto multiplicado por 100 para obtener un porcentaje.
+
+- **Tasa de Retorno Anual Compuesto (CAGR, por sus siglas en inglés):** Es útil para evaluar el rendimiento de una inversión a lo largo de múltiples periodos. Se calcula utilizando la fórmula de interés compuesto para suavizar el rendimiento anualizado a lo largo del período de la inversión.
+
+## Importancia del Rendimiento
+
+Permite a los inversores:
+
+- Evaluar la eficiencia de diferentes inversiones o estrategias de inversión.
+- Comparar el desempeño de sus inversiones con el de índices de mercado o benchmarks.
+- Ajustar sus carteras según sus objetivos de inversión y tolerancia al riesgo.
+
+Además, entender el rendimiento y cómo se calcula ayuda a los inversores a establecer expectativas realistas sobre las ganancias potenciales de sus inversiones y a gestionar mejor el riesgo asociado.
+
+## Rendimiento esperado de una inversión
+
+El rendimiento esperado de una inversión es una medida del beneficio o ganancia que se espera obtener de una inversión en el futuro. Se basa en las probabilidades de varios resultados posibles, considerando tanto los rendimientos positivos como los negativos. Es una herramienta esencial en la teoría de carteras y en la toma de decisiones financieras, ya que permite a los inversores estimar el valor de una inversión teniendo en cuenta sus posibles rendimientos y los riesgos asociados.
+
+### Cálculo del Rendimiento Esperado
+
+Para un activo individual, el rendimiento esperado se puede calcular usando la siguiente fórmula:
+
+\[ E(R) = \sum P_i \cdot R_i \]
+
+Donde:
+
+- \(E(R)\) es el rendimiento esperado del activo.
+
+- \(P_i\) es la probabilidad de cada retorno \(i\).
+
+- \(R_i\) es el retorno esperado para cada estado \(i\).
+
+Esta fórmula implica sumar los productos de las probabilidades de diferentes resultados posibles y los respectivos rendimientos. Es una manera de ponderar cada posible retorno por su probabilidad de ocurrencia.
+
+#### Ejemplo
+
+Supongamos que un activo tiene tres posibles rendimientos en el próximo año: 10%, 6%, y -4% (pérdida). Si las probabilidades de estos rendimientos son 20%, 50%, y 30% respectivamente, el rendimiento esperado se calcula así:
+
+\[ E(R) = (0.2 \times 10\%) + (0.5 \times 6\%) + (0.3 \times (-4\%)) \]
+
+Vamos a calcularlo para ver el resultado.
+
+El rendimiento esperado del activo, basado en los cálculos, es del 3.8%. Esto significa que, dadas las probabilidades y los rendimientos posibles, se espera en promedio un retorno del 3.8% para el próximo año.
+
+### Aplicaciones del Rendimiento Esperado
+
+- **Seleccionar Activos:** Comparar el rendimiento esperado de diferentes inversiones puede ayudar a seleccionar aquellos activos que se alinean mejor con los objetivos de inversión y la tolerancia al riesgo del inversor.
+
+- **Diversificación de Cartera:** Al entender el rendimiento esperado de distintos activos, los inversores pueden construir una cartera diversificada que optimice el equilibrio entre riesgo y retorno.
+
+- **Planificación Financiera:** El rendimiento esperado también es crucial para la planificación financiera a largo plazo, incluyendo la jubilación y la acumulación de patrimonio.
+
+### **Nota**
+
+El rendimiento esperado es solo una estimación basada en probabilidades. Los mercados financieros son inherentemente inciertos, y los eventos futuros pueden divergir significativamente de las expectativas. Además, el cálculo del rendimiento esperado se basa en la precisión de las probabilidades asignadas a los diferentes resultados, que pueden no ser fáciles de estimar con certeza. 
+
+
+## **Expectativa de rendimiento total de un inversor \[ E(r) = r_f + E(r_s) \]**
+
+1. **Rendimiento Libre de Riesgo (\( r_f \))**: Es la tasa de retorno que se espera de una inversión considerada sin riesgo. Esto significa que es el rendimiento que un inversor espera recibir de una inversión segura, sin preocuparse por la pérdida del principal. A menudo, se utiliza el rendimiento de los bonos del gobierno a corto plazo como proxy para el rendimiento libre de riesgo, ya que se asume que el gobierno no incumplirá sus obligaciones.
+
+2. **Prima por Riesgo (\( E(r_s) \))**: Es el exceso de rendimiento que un inversor espera recibir por asumir un mayor riesgo. La prima por riesgo compensa a los inversores por el riesgo adicional de invertir en activos más riesgosos en comparación con los activos libres de riesgo. 
+
+La fórmula completa sería:
+
+\[ E(r) = r_f + E(r_s) \]
+
+
+Esta ecuación es un principio básico del modelo de valoración de activos de capital (CAPM), que es un modelo utilizado para determinar el rendimiento esperado de una inversión en función de su riesgo no diversificable, o riesgo de mercado. En el contexto del CAPM, la prima por riesgo a menudo se calcula como el producto del beta del activo (que mide la sensibilidad del rendimiento del activo a los movimientos del mercado) y la prima de riesgo del mercado (que es la diferencia entre el rendimiento esperado del mercado y el rendimiento libre de riesgo). 
+
+
+```{python pressure_1, echo= FALSE, eval=TRUE}
+
+import matplotlib.pyplot as plt
+import numpy as np
+import plotly.figure_factory as ff
+import pandas as pd
+from scipy.stats import jarque_bera, kstest, norm
+
+from arch import arch_model
+
+from math import log, sqrt, exp
+from scipy.optimize import brentq
+
+import yfinance as yf
+from datetime import datetime, timedelta
+
+import plotly.express as px
+
+pd.set_option("display.precision", 4)
+
+import warnings
+warnings.filterwarnings('ignore')
+
+
+# Define los rangos de riesgo y el rendimiento con riesgo
+risk_range = np.linspace(0, 10, 100)
+return_with_risk = 2 + risk_range * 0.5  # Asumiendo una relación lineal para el ejemplo
+
+# Crear la figura y el eje
+fig, ax = plt.subplots()
+
+# Dibuja la línea de rendimiento con riesgo
+ax.plot(risk_range, return_with_risk, label='Rendimiento con riesgo')
+
+# Dibuja una línea horizontal para la tasa libre de riesgo
+risk_free_rate = 2  # Ejemplo de tasa libre de riesgo
+ax.axhline(y=risk_free_rate, color='grey', linestyle='--', label='Tasa libre de riesgo')
+
+# Etiquetas y título
+ax.set_xlabel('RIESGO')
+ax.set_ylabel('RENDIMIENTO')
+ax.set_title('Relación Rendimiento-Riesgo')
+
+# Agregar leyenda
+ax.legend()
+
+# Mostrar gráfico
+plt.show()
+```
+
+La gráfica representa la relación entre el rendimiento esperado de una inversión y el nivel de riesgo asociado, según la Teoría de Precios de Activos de Capital (CAPM "Capital Asset Pricing Model" por sus siglas en inglés). Esta teoría es un modelo que describe la relación entre el riesgo sistemático y el rendimiento esperado de los activos, especialmente las acciones.
+
+La línea recta en la gráfica es conocida como la Línea de Mercado de Capitales (CML por sus siglas en inglés). Veamos los componentes de la gráfica:
+
+- **Eje Y (Rendimiento)**: Representa el rendimiento esperado de una inversión. La altura en el eje vertical indica el nivel de rendimiento. Cuanto más alto es el punto en el eje Y, mayor es el rendimiento esperado.
+
+- **Eje X (Riesgo)**: Representa el nivel de riesgo de una inversión. Este riesgo se mide comúnmente por la desviación estándar de los rendimientos pasados, que es una medida de la volatilidad. Cuanto más a la derecha se encuentra el punto en el eje X, mayor es el riesgo asociado.
+
+- **Tasa Libre de Riesgo**: Es el punto en el eje Y donde el eje X es cero. Representa el rendimiento que se espera de una inversión sin riesgo, como los bonos del gobierno a corto plazo. Es el rendimiento mínimo que los inversores esperarían, ya que no hay riesgo involucrado.
+
+- **Rendimiento Con Riesgo**: Es el punto en la gráfica donde se proyecta un nivel de riesgo específico (en el eje X) para obtener el rendimiento esperado correspondiente (en el eje Y). Este rendimiento es superior a la tasa libre de riesgo debido al riesgo adicional asumido.
+
+
+
+```{r pressure_2, echo= FALSE, eval=TRUE}
+library(ggplot2)
+
+activos <- c("Bonos gubernamentales", "Papeles comerciales", "Bonos corporativos", 
+            "Acciones preferenciales", "Acciones comunes", "Derivados")
+riesgo <- c(1, 2, 3, 4, 5, 6)
+rendimiento_esperado <- c(3, 5, 7, 9, 11, 13)
+
+# Función para la línea de tendencia
+p <- function(x) {
+  2 * x + 1
+}
+
+# Colores
+colores <- c("blue", "green", "red", "cyan", "magenta", "yellow")
+
+# Gráfico
+ggplot(data.frame(activos, riesgo, rendimiento_esperado), aes(x = riesgo, y = rendimiento_esperado)) +
+  geom_line(aes(y = p(riesgo)), color = "black", linetype = "dashed") +
+  geom_point(aes(color = activos))+
+  scale_color_manual(values = colores) +
+  labs(title = "Rendimiento y riesgo de algunos activos financieros",
+       x = "Riesgo", y = "Rendimiento esperado") +
+  theme(legend.position = "right",
+        axis.text.x = element_blank(),
+        axis.text.y = element_blank(),
+        axis.ticks = element_blank())
+```
+
+
+Los diferentes tipos de activos financieros se trazan en el gráfico según su perfil de riesgo y rendimiento:
+
+1. **Bonos gubernamentales**: Generalmente tienen un bajo riesgo y un bajo rendimiento esperado. Se consideran inversiones seguras porque están respaldadas por el gobierno, pero por lo general no ofrecen rendimientos tan altos.
+
+2. **Papeles comerciales**: Son instrumentos de deuda a corto plazo emitidos por empresas y suelen tener un poco más de riesgo y un rendimiento esperado ligeramente mayor que los bonos gubernamentales.
+
+3. **Bonos corporativos**: Emitidos por empresas, tienen un riesgo mayor que los papeles comerciales y los bonos gubernamentales, ya que dependen de la salud financiera de la corporación emisora. Como tal, ofrecen un rendimiento esperado más alto para compensar el riesgo adicional.
+
+4. **Acciones preferenciales**: Son una forma de capital que tiene prioridad sobre las acciones comunes en términos de pagos de dividendos. A menudo, tienen menos riesgo que las acciones comunes pero más que los bonos corporativos, y su rendimiento esperado está en algún lugar intermedio.
+
+5. **Acciones comunes**: Representan una participación de propiedad en una empresa y pueden ofrecer altos rendimientos si la empresa lo hace bien, pero también vienen con un riesgo significativo, incluida la posibilidad de perder toda la inversión si la empresa falla.
+
+6. **Derivados**: Son instrumentos financieros cuyo valor se deriva de otros activos subyacentes. Pueden ser muy complejos y conllevan un riesgo alto, pero también ofrecen la posibilidad de altos rendimientos. Incluyen opciones, futuros y swaps, entre otros.
+
+## Ejemplo: Rendimiento de las acciones de ecopetrol 
+
+### Movimiento de las acciones desde el día de hoy a dos años atras
+
+```{r pressure_2_1,echo=FALSE}
+end_date <- Sys.Date()
+#end_date <- "2024-08-16"
+start_date <- end_date - years(2)
+
+# Download stock data (replace SYMBOL with the correct stock symbol)
+#stock_data <- getSymbols("SYMBOL",src = "yahoo", from = "YYYY-MM-DD",to = Sys.Date(),auto.assign = FALSE)
+stock_data <- getSymbols("EC", src = "yahoo", from = start_date, to = end_date, auto.assign = FALSE)
+stock_data <- data.frame(Date = index(stock_data), stock_data)
+# View the first few rows of the data
+#stock_data[, -c("Date")] <- round(stock_data[, -c("Date")], 3)
+stock_data <- stock_data %>%
+  mutate_if(is.numeric, round, 3)
+DT::datatable(stock_data,rownames = FALSE)
+```
+
+
+### Descriptivos y pruebas 
+
+
+```{python pressure_3_1, echo= FALSE, eval=TRUE}
+symbol = "EC"  
+end_date = datetime.now()
+start_date = end_date - timedelta(days=730)  
+
+data = yf.download(symbol, start=start_date, end=end_date, progress=False)
+data['Fecha'] = data.index
+data.reset_index(inplace=True)
+data = data[['Fecha'] + [col for col in data.columns if col != 'Fecha']]
+
+
+data['Rendimientos'] = (data['Close']-data['Open'])/data['Open'] 
+# Con la formula de arriba se reduce la cantidad de valores no disponibles, la formula de 
+# abajo calcula los rendimientos de forma logaritmica
+#data['Rendimientos'] = data['Último'].pct_change(fill_method ='bfill')
+
+desc_stats = data['Rendimientos'].describe()
+
+
+jb_test = jarque_bera(data['Rendimientos'])
+
+mean = data['Rendimientos'].mean()
+std = data['Rendimientos'].std()
+ks_test = kstest(data['Rendimientos'], 'norm', args=(mean, std))
+
+df_d_r = pd.DataFrame(desc_stats).reset_index().rename(columns={'index': 'Descriptivo'})
+
+fig = ff.create_table(df_d_r.round(4))
+fig.show()
+
+print('Jarque-Bera test\n')
+jb_test 
+print('Kolmogorov-Smirnov\n')
+ks_test
+```
+
+
+```{python pressure_4, echo= FALSE, eval=TRUE}
+
+import seaborn as sns
+
+sns.set_theme(context='notebook', style='darkgrid', palette='deep', font='sans-serif',
+font_scale=1, color_codes=True, rc=None)
+
+# Media y desviación estándar
+media = np.mean(data['Rendimientos'])
+desviacion_estandar = np.std(data['Rendimientos'])
+
+# Curva de normalidad
+x = np.linspace(media - 3 * desviacion_estandar, media + 3 * desviacion_estandar, 200)
+y = np.exp(-(x - media)**2 / (2 * desviacion_estandar**2)) / (desviacion_estandar * np.sqrt(2 * np.pi))
+
+
+sns.histplot(data['Rendimientos'], bins=20, color='blue', alpha=0.5)
+plt.plot(x, y, color='red')
+plt.xlabel('Rendimientos')
+plt.ylabel('Frecuencia')
+plt.title('Rendimiento diario de las acciones de ecopetrol')
+plt.show()
+```
+
+```{python pressure_5, echo= FALSE, eval=TRUE}
+sns.boxplot(data=data, x="Rendimientos", color="blue", palette="rocket")
+plt.xlabel("")
+plt.ylabel("")
+plt.title("Rendimientos diarios de ecopetrol")
+plt.show()
+```
+
+## Propiedades empíricas de los rendimientos financieros
+
+Las propiedades empíricas de los rendimientos financieros, también conocidas como "estilizadas", son observaciones regulares en series temporales de rendimientos de activos financieros que se mantienen a través de diferentes mercados y periodos de tiempo. Las más destacadas incluyen:
+
+1. **No normalidad de los rendimientos:** A menudo, los rendimientos no siguen una distribución normal. Esto se refleja en la presencia de colas pesadas (mayor probabilidad de observar eventos extremos de lo que predice la distribución normal) y asimetría (los rendimientos pueden inclinarse hacia la derecha o la izquierda en lugar de ser simétricos).
+
+2. **Agrupamiento de volatilidad (Volatility clustering):** Los rendimientos tienden a exhibir periodos de alta volatilidad seguidos por periodos de baja volatilidad. Este fenómeno indica que los rendimientos grandes (ya sean positivos o negativos) tienden a ser seguidos por rendimientos grandes de cualquier signo, y rendimientos pequeños tienden a seguir a rendimientos pequeños.
+
+3. **Efecto de apalancamiento (Leverage effect):** Se ha observado que, en muchos casos, la volatilidad de los rendimientos financieros tiende a aumentar cuando los precios bajan, lo que sugiere una correlación negativa entre rendimientos y volatilidad. Este efecto se llama así porque un descenso en los precios de los activos aumenta el apalancamiento financiero si el endeudamiento es constante.
+
+4. **Ausencia de autocorrelaciones significativas en rendimientos:** Los rendimientos diarios o semanales de los activos financieros suelen mostrar una autocorrelación cercana a cero, lo que indica que los mercados son bastante eficientes, al menos en formas débiles, lo que significa que es difícil predecir los rendimientos futuros basándose únicamente en la información pasada de los rendimientos.
+
+5. **Autocorrelación en magnitudes de rendimientos:** Aunque los rendimientos pueden no estar autocorrelacionados, las magnitudes de los rendimientos (por ejemplo, la volatilidad) sí lo están. Esto es consistente con el agrupamiento de volatilidad mencionado anteriormente.
+
+6. **Efecto día de la semana:** Se ha documentado que los rendimientos pueden variar según el día de la semana, con lunes (efecto lunes) a menudo mostrando rendimientos promedio más bajos en comparación con otros días.
+
+7. **Efecto de enero:** Históricamente, en muchos mercados, los rendimientos en enero han sido más altos en promedio que en otros meses, un patrón particularmente pronunciado en acciones de pequeña capitalización.
+
+```{python pressure_6, echo= FALSE, eval=TRUE}
+
+plt.figure(figsize=(14, 7))
+plt.plot(data['Fecha'], data['Rendimientos'], label='Rendimientos diarios', color='blue')
+plt.title('Evolución de los Rendimientos Diarios de las Acciones')
+plt.xlabel('Fecha')
+plt.ylabel('Rendimientos (%)')
+plt.grid(True)
+plt.legend()
+plt.xticks(rotation=45);
+plt.tight_layout()
+
+plt.show()
+```
+
+
+## Volatilidad
+
+La volatilidad es una medida estadística que representa la magnitud de las fluctuaciones en el precio de un activo financiero (como acciones, bonos, commodities, etc.) o de un mercado en su conjunto, durante un periodo de tiempo determinado. Es un indicador clave de la incertidumbre o el riesgo asociado a la inversión en ese activo o mercado. La volatilidad se utiliza frecuentemente para cuantificar el riesgo de una inversión y es un componente esencial en varios modelos y estrategias de gestión de riesgos financieros.
+
+## Cómo se mide la volatilidad
+
+
+### **Desviación estándar:** 
+
+La desviación estándar de los rendimientos de un activo es la medida más directa y común de volatilidad. Representa la dispersión promedio de los rendimientos respecto a su media. Una desviación estándar alta indica una mayor volatilidad, es decir, mayor incertidumbre en los rendimientos del activo.
+
+### **Rango intercuartílico (IQR):** 
+
+Aunque menos común para medir la volatilidad, el IQR, que es la diferencia entre el tercer cuartil (Q3) y el primer cuartil (Q1), puede ofrecer una idea de la dispersión de los rendimientos.
+
+### **Volatilidad histórica:** 
+
+La volatilidad histórica, también conocida como volatilidad estadística, es una medida que cuantifica la dispersión de los rendimientos de un activo financiero (como acciones, bonos, materias primas) o índice de mercado durante un período de tiempo pasado. Esta medida se basa en los rendimientos pasados y proporciona una idea de cuánto ha fluctuado el precio del activo en el pasado, lo cual es útil para estimar el riesgo asociado con la inversión en ese activo.
+
+#### Cómo se calcula la volatilidad histórica
+
+1. **Selección del periodo de tiempo:** El primer paso es definir el período sobre el cual se calculará la volatilidad, por ejemplo, diario, semanal, mensual, etc. El período seleccionado dependerá del análisis que se desee realizar.
+
+2. **Cálculo de rendimientos:** Se calculan los rendimientos del activo para el período seleccionado. Los rendimientos pueden ser logarítmicos o simples. El rendimiento logarítmico se calcula como el logaritmo natural de la razón entre el precio de cierre del día actual y el precio de cierre del día anterior. El rendimiento simple es simplemente la variación porcentual entre estos precios.
+
+3. **Desviación estándar de los rendimientos:** La volatilidad histórica se calcula como la desviación estándar de los rendimientos del activo para el período seleccionado. La desviación estándar es una medida estadística que indica la dispersión de un conjunto de datos respecto a su media. En este caso, muestra cuánto se desvían los rendimientos del activo de su media en el período considerado.
+
+#### Fórmula para la desviación estándar (volatilidad)
+
+La fórmula para calcular la desviación estándar (\(\sigma\)) de los rendimientos (\(R\)) y, por tanto, la volatilidad histórica es:
+
+>\[
+\sigma = \left(\frac{1}{N-1} \sum_{i=1}^{N} (R_i - \bar{R})^2\right)^{1/2}\\
+\text{Volatilidad} = \sigma\cdot \sqrt{T}
+\]
+
+donde:
+
+- \(N\) es el número total de rendimientos en el período,
+
+- \(R_i\) es el rendimiento en el período \(i\),
+
+- \(\bar{R}\) es el rendimiento medio en el período.
+
+- \(T\) es la longitud en días del periodo de interes.
+
+#### Interpretación de la volatilidad histórica
+
+* **Mayor volatilidad:** Indica que el precio del activo ha experimentado cambios significativos en el período analizado. Una alta volatilidad histórica sugiere un mayor riesgo, ya que el activo ha mostrado fluctuaciones de precio más pronunciadas, lo que puede continuar en el futuro.
+
+* **Menor volatilidad:** Significa que el precio del activo ha sido relativamente estable, con cambios de precio menos drásticos. Una baja volatilidad histórica sugiere un menor riesgo, indicando que el activo ha sido más predecible en términos de sus fluctuaciones de precio.
+
+#### **Ejemplo (Ecopetrol)**
+
+La volatilidad histórica anualizada de la acción considerada en esta base de datos es aproximadamente \(42.3\% \). Esto significa que, basado en los rendimientos diarios pasados, se estima que el precio de la acción tiene una desviación estándar de sus rendimientos de alrededor del 42.3% en un año. Este valor proporciona una medida de la incertidumbre o el riesgo asociado con la inversión en esta acción.
+
+```{python pressure_7, echo= TRUE, eval=TRUE}
+# Calcular la volatilidad histórica como la desviación típica de los rendimientos diarios.
+# Multiplicar por sqrt(data.shape[0]) para anualizar la volatilidad 
+historical_volatility = data['Rendimientos'].std() * (data.shape[0] ** 0.5)
+
+historical_volatility
+```
+
+
+En general, una volatilidad de 0.42 corresponde a un activo de riesgo relativamente alto. Aquí hay algunas posibles conclusiones que puedes extraer:
+
+1. **Alta incertidumbre**: Con una volatilidad de 0.42, los rendimientos del activo son probablemente muy impredecibles, lo que dificulta pronosticar el rendimiento futuro.
+
+2. **Alto potencial de pérdidas**: Una alta volatilidad significa que los rendimientos del activo pueden ser significativamente negativos, lo que puede llevar a pérdidas sustanciales si no se gestionan adecuadamente.
+
+3. **Alto potencial de ganancias**: Por otro lado, una alta volatilidad también significa que los rendimientos del activo pueden ser significativamente positivos, lo que puede resultar en ganancias sustanciales si la inversión resulta exitosa.
+
+4. **Inversores aversos al riesgo pueden evitarlo**: Los inversores que son adversos al riesgo o tienen una baja tolerancia a las pérdidas pueden evitar invertir en activos con alta volatilidad, como este.
+
+5. **La diversificación es clave**: Para gestionar el riesgo asociado con un activo como este, es esencial diversificar tu cartera invirtiendo en otros activos con menor volatilidad o rendimientos no correlacionados.
+
+Para poner este valor de volatilidad en perspectiva, aquí hay algunas pautas generales sobre los niveles de volatilidad:
+
++ **Baja volatilidad**: 0.05-0.15 (por ejemplo, bonos del gobierno, fondos del mercado monetario)
+
++ **Volatilidad moderada**: 0.15-0.30 (por ejemplo, acciones de gran capitalización, fondos de inversión en bienes raíces)
+
++ **Alta volatilidad**: 0.30-0.50 (por ejemplo, acciones de pequeña capitalización, mercados emergentes, materias primas)
+
++ **Muy alta volatilidad**: 0.50-1.00 (por ejemplo, criptomonedas, acciones de centavo, activos altamente apalancados)
+
++ **Tenga en cuenta que...**: Estas son pautas generales, y la interpretación de la volatilidad depende del activo específico, las condiciones del mercado y los objetivos de inversión.
+
+### **Volatilidad implícita:** 
+
+Representa las expectativas del mercado sobre la volatilidad futura de un activo subyacente. A diferencia de la volatilidad histórica, que se calcula a partir de los cambios pasados en el precio de un activo, la volatilidad implícita se deriva del precio actual de las opciones en el mercado. Esencialmente, refleja la opinión consensuada de los inversores sobre cuánto se espera que fluctúe el activo en el futuro, hasta la fecha de vencimiento de la opción.
+
+#### Cálculo de la Volatilidad Implícita
+
+La volatilidad implícita no se puede observar directamente ni calcular a partir de los movimientos históricos de precios del activo subyacente. En cambio, se calcula utilizando modelos de valoración de opciones, siendo el modelo Black-Scholes el más conocido y utilizado. Este modelo proporciona una fórmula para estimar el precio de una opción europea basada en ciertos parámetros, incluyendo el precio del activo subyacente, el precio de ejercicio de la opción, la tasa de interés libre de riesgo, el tiempo hasta el vencimiento de la opción, y la volatilidad del activo subyacente.
+
+> Dado que todos los otros parámetros en el modelo pueden ser observados directamente en el mercado, la volatilidad implícita es el único parámetro desconocido y se resuelve de manera iterativa. Esto significa que se ajusta la volatilidad en el modelo hasta que el precio teórico de la opción según el modelo coincide con el precio de mercado de la opción. Existen diversos métodos numéricos para este ajuste, como el método de Newton-Raphson o el método de búsqueda binaria.
+
+La fórmula para hallar la volatilidad implícita no es directa, como se mencionó anteriormente, porque es el parámetro desconocido en la ecuación de precios de opciones que se resuelve de manera iterativa. El modelo de Black-Scholes es uno de los más utilizados para valorar opciones europeas, y la volatilidad implícita se deriva ajustando la volatilidad hasta que el precio teórico de la opción según el modelo coincide con el precio de mercado de la opción.
+
+La fórmula del modelo Black-Scholes para una opción de compra (call) es:
+
+\[ C = S_0 N(d_1) - X e^{-rT} N(d_2) \]
+
+donde:
+
+- \(C\) es el precio de la opción de compra.
+
+- \(S_0\) es el precio actual del activo subyacente.
+
+- \(X\) es el precio de ejercicio de la opción.
+
+- \(r\) es la tasa de interés libre de riesgo anual.
+
+- \(T\) es el tiempo hasta el vencimiento de la opción, expresado en años.
+
+- \(N(\cdot)\) es la función de distribución acumulativa de la distribución normal estándar.
+
+- \(d_1 = \frac{\ln(\frac{S_0}{X}) + (r + \frac{\sigma^2}{2})T}{\sigma\sqrt{T}}\)
+
+- \(d_2 = d_1 - \sigma\sqrt{T}\)
+
+- \(\sigma\) es la volatilidad del activo subyacente, la cual estamos tratando de resolver para obtener la volatilidad implícita.
+
+Para calcular la volatilidad implícita en Python, se puede utilizar la biblioteca `scipy` que incluye métodos de optimización para resolver problemas de este tipo. Un enfoque común es utilizar el método de Newton-Raphson o un método de búsqueda binaria para iterar sobre el valor de \(\sigma\) hasta que el precio calculado de la opción se acerque suficientemente al precio de mercado de la opción.
+
+A continuación, se muestra cómo implementar un cálculo básico de la volatilidad implícita utilizando el método de búsqueda binaria en Python:
+
+```{python pressure_8, echo= TRUE, eval=TRUE}
+
+def black_scholes_call(S, X, T, r, sigma):
+    d1 = (log(S / X) + (r + sigma**2 / 2) * T) / (sigma * sqrt(T))
+    d2 = d1 - sigma * sqrt(T)
+    return S * norm.cdf(d1) - X * exp(-r * T) * norm.cdf(d2)
+
+def implied_volatility(S, X, T, r, C_market):
+    # Función objetivo: diferencia entre el precio teórico y el de mercado
+    def objective_function(sigma):
+        return black_scholes_call(S, X, T, r, sigma) - C_market
+    
+    # Estimación inicial de sigma
+    initial_guess = 0.1
+    # Resolución usando Brent's method
+    return brentq(objective_function, 1e-6, 1, xtol=1e-6)
+
+# Ejemplo de uso
+S = 100  # Precio actual del activo
+X = 100  # Precio de ejercicio
+T = 1    # Tiempo hasta el vencimiento en años
+r = 0.05 # Tasa de interés libre de riesgo
+C_market = 10  # Precio de mercado de la opción de compra
+
+vol_imp = implied_volatility(S, X, T, r, C_market)
+print(f'La volatilidad implícita es: {vol_imp:.4f}')
+```
+
+Este script define primero una función para el precio de una opción de compra según el modelo Black-Scholes y luego una función para calcular la volatilidad implícita dado un precio de mercado para la opción. Utiliza `brentq` de `scipy.optimize`, que es un método de búsqueda de raíces que encuentra la volatilidad que hace que el precio teórico de la opción sea igual al precio de mercado. Es importante destacar que este es un ejemplo básico y que en la práctica, la volatilidad implícita debe ser calculada considerando otros factores y ajustes, especialmente para opciones sobre activos con pagos de dividendos o para opciones americanas, que permiten el ejercicio antes del vencimiento.
+
+
+#### Interpretación de la Volatilidad Implícita
+
+- **Expectativa del mercado:** La volatilidad implícita es una medida de las expectativas del mercado sobre la magnitud de los movimientos futuros del precio del activo subyacente. Una volatilidad implícita alta indica que el mercado espera que el activo sea más volátil en el futuro, lo cual puede ser el resultado de eventos anticipados como lanzamientos de productos, decisiones de política monetaria, o cualquier otro evento que pueda tener un impacto significativo en el precio del activo.
+
+- **Precios de opciones:** La volatilidad implícita influye directamente en los precios de las opciones. A mayor volatilidad implícita, mayor será el precio de las opciones, tanto de compra (call) como de venta (put). Esto se debe a que una mayor volatilidad aumenta la probabilidad de que la opción termine "in the money" (con ganancias).
+
+- **"Sonrisa" de volatilidad:** Al observar la volatilidad implícita para opciones con el mismo activo subyacente pero diferentes precios de ejercicio y vencimientos, a menudo se encuentra que no es constante. Este fenómeno se conoce como la "sonrisa" de volatilidad, donde las opciones "in the money" y "out of the money" tienden a tener una volatilidad implícita mayor que las opciones "at the money". Esto refleja las expectativas asimétricas de los inversores sobre los movimientos futuros del activo.
+
+- **Indicador de sentimiento:** La volatilidad implícita también se interpreta como un indicador del sentimiento del mercado. Niveles elevados pueden indicar incertidumbre o miedo entre los inversores, mientras que niveles bajos pueden sugerir complacencia o confianza en la dirección del mercado.
+
+## Volatilidad mediante suavizamiento exponencial
+
+El suavizamiento exponencial es una técnica utilizada en la gestión de la volatilidad en el análisis de series temporales, especialmente relevante en el campo de las finanzas para modelar y predecir la volatilidad de los precios de los activos. Esta técnica se basa en la idea de que los datos más recientes son más relevantes para hacer predicciones que los datos más antiguos, pero sin ignorar completamente estos últimos. Así, se asigna un mayor peso a las observaciones más recientes, con los pesos disminuyendo exponencialmente para las observaciones más antiguas.
+
+Una de las aplicaciones más conocidas del suavizamiento exponencial en el contexto de la volatilidad es el modelo de volatilidad de suavizado exponencial simple, también conocido como modelo EWMA (Exponential Weighted Moving Average).
+
+### Modelo EWMA
+
+El modelo EWMA para la volatilidad se define de la siguiente manera:
+
+\[ \sigma^2_t = \lambda \sigma^2_{t-1} + (1 - \lambda) r^2_{t-1} \]
+
+donde:
+
+- \(\sigma^2_t\) es la varianza (volatilidad) estimada en el tiempo \(t\),
+
+- \(r_{t-1}\) es el rendimiento del activo en el tiempo \(t-1\),
+
+- \(\lambda\) es el parámetro de suavizamiento que determina la velocidad con la que decrecen los pesos de las observaciones más antiguas. Este parámetro está en el rango \(0 < \lambda < 1\).
+
+El parámetro \(\lambda\) juega un papel crucial en el modelo, ya que controla el grado de suavizamiento. Un valor de \(\lambda\) cercano a 1 dará más peso a las observaciones pasadas, resultando en un suavizamiento más fuerte, mientras que un valor más bajo hace que el modelo sea más sensible a los cambios recientes en los rendimientos.
+
+### Ventajas y Desventajas
+
+**Ventajas:**
+
+- **Simplicidad:** El modelo es fácil de entender e implementar.
+
+- **Flexibilidad:** El parámetro \(\lambda\) puede ajustarse para adaptarse a diferentes niveles de sensibilidad a los cambios recientes.
+
+**Desventajas:**
+
+- **Sensibilidad a \(\lambda\):** La elección de \(\lambda\) puede tener un gran impacto en las estimaciones de volatilidad, y no hay un método estándar para elegir el mejor valor.
+
+- **Desatención de estructuras temporales complejas:** El modelo asume que la volatilidad es un proceso suave, lo cual puede no ser adecuado para series temporales financieras que presentan saltos o cambios abruptos en la volatilidad.
+
+### Ejemplo (Continuación ecopetrol)
+
+Para calcular la volatilidad mediante suavizamiento exponencial de la acción considerada en tu base de datos, primero necesito revisar los datos proporcionados. Luego, procederé a calcular la volatilidad utilizando el modelo EWMA (Exponential Weighted Moving Average). En cuanto al parámetro de suavizamiento \(\lambda\), una elección común en la industria financiera es usar 0.94 para datos diarios. Sin embargo, el valor óptimo puede variar dependiendo de la acción específica y el horizonte temporal de interés.
+
+```{python pressure_9, echo= FALSE, eval=TRUE}
+# Eliminar los NaN que aparecen por el cálculo de rendimientos
+data.dropna(inplace=True)
+
+# Configurar el parámetro de suavizamiento
+lambda_param = 0.94
+
+# Calcular la volatilidad diaria con suavizamiento exponencial (EWMA)
+# Inicializar la serie de volatilidad con la varianza de los primeros rendimientos disponibles
+volatilidad_ewma = [data['Rendimientos'].var()]
+for i in range(1, len(data)):
+    volatilidad_ewma.append(lambda_param * volatilidad_ewma[i-1] + (1 - lambda_param) * data['Rendimientos'].iloc[i]**2)
+
+# Agregar la volatilidad calculada al DataFrame
+data['Volatilidad_EWMA'] = volatilidad_ewma
+
+# Mostrar los últimos valores calculados para verificar
+
+fig = ff.create_table(data[['Fecha', 'Close', 'Rendimientos', 'Volatilidad_EWMA']].head(10).round(4))
+fig.show()
+```
+
+
+```{python pressure_9_1, echo= FALSE, eval=TRUE}
+fig = ff.create_table(data[['Fecha', 'Close', 'Rendimientos', 'Volatilidad_EWMA']].tail(10).round(4))
+fig.show()
+```
+
+
+Se ha calculado la volatilidad diaria de la acción utilizando el modelo EWMA con un parámetro de suavizamiento \(\lambda = 0.94\). Los últimos valores de la serie muestran los rendimientos diarios y la volatilidad estimada según este modelo.
+
+Por ejemplo, en las últimas fechas disponibles en la base de datos, la volatilidad estimada ha fluctuado, reflejando los cambios en los rendimientos diarios de la acción. El valor de la volatilidad EWMA se ajusta en función de estos rendimientos, proporcionando una medida dinámica de la volatilidad que tiene en cuenta tanto la información más reciente como la histórica, con un mayor énfasis en la primera.
+
+## Modelos ARCH(p) y GARCH(p,q)
+
+Los modelos ARCH (Autoregressive Conditional Heteroskedasticity) y GARCH (Generalized Autoregressive Conditional Heteroskedasticity) son fundamentales en el análisis de series temporales financieras, especialmente cuando se trata de modelar la volatilidad de los retornos de activos. Estos modelos capturan la variabilidad en la volatilidad a lo largo del tiempo, lo cual es una característica común en los datos financieros, donde períodos de alta volatilidad tienden a ser seguidos por períodos de alta volatilidad, y lo mismo con los períodos de baja volatilidad.
+
+### Modelo ARCH
+
+Los modelos ARCH (Autoregressive Conditional Heteroskedasticity) de orden \(p\), conocidos como ARCH(p), son una clase de modelos estadísticos que se utilizan para modelar y predecir la varianza condicional (heteroscedasticidad) en series temporales financieras. Este enfoque es particularmente útil para entender y prever la volatilidad en los mercados financieros, donde la volatilidad tiende a agruparse en períodos de alta y baja volatilidad. La característica distintiva de los modelos ARCH es que permiten que la varianza de un período dependa de las magnitudes de los errores (innovaciones) en períodos anteriores.
+
+#### Formulación Matemática
+
+En un modelo ARCH(p), la ecuación para la serie temporal puede ser expresada generalmente como sigue:
+
+\[ y_t = \mu + \epsilon_t \]
+
+donde:
+
+- \(y_t\) es el valor de la serie en el tiempo \(t\),
+
+- \(\mu\) es la media de la serie (a menudo asumida como constante),
+
+- \(\epsilon_t\) es el término de error o innovación en el tiempo \(t\), el cual es condicionalmente heteroscedástico.
+
+La novedad del modelo ARCH se encuentra en cómo se modela la varianza de los términos de error \(\epsilon_t\), que se define como:
+
+\[ \epsilon_t = \sigma_t z_t \]
+
+donde:
+
+- \(z_t\) es un término de choque, típicamente asumido como distribuido normalmente con media cero y varianza unitaria, es decir, \(z_t \sim N(0,1)\),
+
+- \(\sigma_t^2\) es la varianza condicional del término de error, modelada como una función autoregresiva de orden \(p\) de los errores cuadrados pasados:
+
+\[ \sigma_t^2 = \alpha_0 + \alpha_1 \epsilon_{t-1}^2 + \alpha_2 \epsilon_{t-2}^2 + \dots + \alpha_p \epsilon_{t-p}^2 \]
+
+donde:
+
+- \(\alpha_0 > 0\) asegura que la varianza condicional sea positiva,
+
+- \(\alpha_i \geq 0\) para \(i = 1, 2, ..., p\) para garantizar que la varianza condicional también sea positiva,
+
+- \(p\) es el orden del modelo ARCH, indicando cuántos términos pasados de los errores cuadrados se utilizan para modelar la varianza actual.
+
+#### Interpretación y Uso
+
+La interpretación clave de un modelo ARCH(p) es que proporciona un mecanismo para que la volatilidad en un período sea influenciada por la magnitud de los errores en períodos anteriores. En contextos financieros, esto captura la idea de que grandes cambios en los precios (ya sean al alza o a la baja) tienden a ser seguidos por periodos de alta volatilidad, ya que los mercados reaccionan y se ajustan a la nueva información.
+
+#### Estimación y Diagnóstico
+
+La estimación de los parámetros del modelo (\(\mu\), \(\alpha_0\), \(\alpha_1\), ..., \(\alpha_p\)) se realiza comúnmente mediante máxima verosimilitud. Una vez estimado el modelo, es crucial realizar diagnósticos para verificar la adecuación del modelo, lo que incluye examinar los residuos para asegurarse de que no haya autocorrelación (indicando que toda la autocorrelación en la varianza ha sido capturada por el modelo) y que se ajusten a la hipótesis de homoscedasticidad condicional.
+
+Los modelos ARCH(p) son ampliamente utilizados en el análisis financiero para:
+
+- Modelar y predecir la volatilidad de activos financieros.
+
+- Gestionar el riesgo financiero, evaluando la variabilidad de los retornos de las inversiones.
+
+- Valorar instrumentos financieros derivados, donde la volatilidad juega un papel crucial en la determinación de precios.
+
+En la práctica, aunque los modelos ARCH proporcionan un marco poderoso para modelar la volatilidad, a menudo se encuentran que las extensiones como los modelos GARCH son más eficaces para capturar la persistencia de la volatilidad en los datos financieros, lo que lleva a su uso preferente en muchas aplicaciones financieras.
+
+>***
+
+#### Implementación
+
+
+
+
+```{python pressure_10, echo= TRUE, eval=TRUE}
+
+s = 1  # Puedes cambiar este valor al orden deseado
+
+modelo_arch_s = arch_model(data['Rendimientos'], vol='Arch', p=s)
+resultado_arch_s = modelo_arch_s.fit(update_freq=5)
+
+print(resultado_arch_s.summary())
+```
+
+#### **Interpretaciones** 
+
+1. **Parámetros del Modelo de Media (Mean Model):**
+
+   - `mu` (Constant Mean): El coeficiente estimado para la media constante es aproximadamente -0.0007927, pero su p-valor es 0.326, lo que indica que no es estadísticamente significativo al nivel convencional (p < 0.05). Esto sugiere que la media constante de la serie de rendimientos no es significativamente diferente de cero.
+   
+
+2. **Parámetros del Modelo de Volatilidad (Volatility Model):**
+
+   - `omega` (ω): El parámetro omega es alrededor de 0.000297 y su p-valor es extremadamente bajo (p < 0.001), lo que implica que es estadísticamente significativo. Este término representa la varianza de largo plazo o varianza incondicional de los rendimientos.
+   - `alpha[1]` (α[1]): El coeficiente de alpha(1) es aproximadamente 0.1848 y su p-valor es 0.031, lo cual es suficientemente bajo para considerarlo estadísticamente significativo al nivel de 0.05. Este parámetro mide el efecto de la innovación pasada (es decir, el término de error al cuadrado del periodo anterior) sobre la varianza actual. El hecho de que sea significativo podría sugerir que el modelo ARCH(1) captura completamente la dinámica de la volatilidad de la serie de tiempo.
+   
+
+3. **Estadísticas del Modelo:**
+
+   - **Log-Likelihood (Log-verosimilitud)**: El valor es aproximadamente 1292.21, lo cual es un indicador de la bondad del ajuste del modelo a los datos. Cuanto mayor sea este valor, mejor es el modelo en términos de explicar las observaciones.
+   
+   - **AIC (Criterio de Información de Akaike)**: Es -2578.41, que es una medida que penaliza la complejidad del modelo en relación con la bondad del ajuste. En la selección de modelos, buscamos el modelo con el menor AIC.
+   
+   - **BIC (Criterio de Información Bayesiano)**: Es -2565.75, similar al AIC, pero penaliza modelos más complejos de forma más severa. También buscamos el modelo con el menor BIC para la selección de modelos.
+   
+
+4. **Observaciones y Grados de Libertad:**
+
+   - El número de observaciones (No. Observations) es 503, lo que implica que se han utilizado 503 datos de rendimiento para ajustar el modelo.
+   
+   - Los grados de libertad de los residuos (Df Residuals) y del modelo (Df Model) son 502 y 1, respectivamente, lo que es típico para un modelo ARCH(1) con una sola variable predictora (alpha[1]).
+
+5. **Estimador de Covarianza:**
+
+   - Se usó un estimador de covarianza robusto, lo que significa que las estimaciones de los errores estándar son robustas a ciertas violaciones de las suposiciones del modelo, como la heterocedasticidad.
+   
+
+- El parámetro `mu` no es significativamente distinto de cero, indicando que la media constante de la serie de rendimientos no aporta significativamente al modelo.
+- El parámetro `alpha[1]`, que es crítico en un modelo ARCH para medir el impacto de los rendimientos pasados en la volatilidad futura, es estadísticamente significativo (p-valor de 0.03, menor que el umbral convencional de 0.05).
+
+Un modelo es considerado adecuado cuando los parámetros son significativos y capturan bien la dinámica de los datos. En este caso, dado que el parámetro `alpha[1]` es significativo, hay evidencia suficiente para afirmar que la volatilidad pasada afecta la volatilidad presente de manera significativa en la serie de tiempo analizada. Esto podría sugerir que el modelo ARCH(1) es un buen modelo para modelar la volatilidad de esta serie de datos particular.
+
+Además, la efectividad de un modelo ARCH también se evalúa a través de diagnósticos adicionales, como pruebas de autocorrelación de los residuos y pruebas de heterocedasticidad condicional (como la prueba de Engle's ARCH test). Si los residuos del modelo muestran autocorrelación o hay evidencia de heterocedasticidad residual, esto indicaría que el modelo ARCH(1) no está capturando toda la dinámica de la volatilidad y que un modelo más complejo podría ser necesario.**(Implementar este parrafo en ``R``)**
+
+
+#### **ARCH(2)**
+
+```{python pressure_11, echo= FALSE, eval=TRUE}
+
+s = 2  # Puedes cambiar este valor al orden deseado
+
+modelo_arch_s = arch_model(data['Rendimientos'], vol='Arch', p=s)
+resultado_arch_s = modelo_arch_s.fit(update_freq=5)
+
+print(resultado_arch_s.summary())
+```
+
+#### **ARCH(3)**
+
+```{python pressure_12, echo= FALSE, eval=TRUE}
+
+s = 3  # Puedes cambiar este valor al orden deseado
+
+modelo_arch_s = arch_model(data['Rendimientos'], vol='Arch', p=s)
+resultado_arch_s = modelo_arch_s.fit(update_freq=5)
+
+print(resultado_arch_s.summary())
+```
+
+### Modelo GARCH
+
+Los modelos GARCH (Generalized Autoregressive Conditional Heteroskedasticity) son una extensión de los modelos ARCH (Autoregressive Conditional Heteroskedasticity) y son esenciales para modelar la volatilidad de series temporales, especialmente en el contexto financiero. Los modelos GARCH son particularmente útiles para capturar la agrupación de volatilidad, un fenómeno donde períodos de alta volatilidad son seguidos por períodos de alta volatilidad, y lo mismo para períodos de baja volatilidad. La capacidad de modelar esta característica es crucial para la gestión del riesgo financiero y la valoración de derivados, entre otras aplicaciones.
+
+#### Estructura de los Modelos GARCH(p, q)
+
+Un modelo GARCH(p, q) se define por dos parámetros enteros, \(p\) y \(q\), donde \(p\) es el orden de los componentes GARCH (que capturan la persistencia de la volatilidad pasada en la volatilidad actual) y \(q\) es el orden de los componentes ARCH (que capturan el efecto de los choques de información pasada en la volatilidad actual).
+
+La especificación básica de un modelo GARCH(p, q) para una serie temporal \(y_t\) es la siguiente:
+
+1. **Ecuación de Media**: La ecuación de media describe el comportamiento esperado de la variable de interés, \(y_t\), a menudo asumiendo que \(y_t\) sigue un proceso autorregresivo (AR), de media móvil (MA), o una combinación de ambos (ARMA). Por simplicidad, podemos asumir:
+
+   \[ y_t = \mu + \epsilon_t \]
+   
+   donde \(\mu\) es la media de \(y_t\) y \(\epsilon_t\) es el término de error o innovación en el tiempo \(t\), que es condicionalmente heterocedástico.
+
+2. **Ecuación de Varianza**: La ecuación de varianza es donde los modelos GARCH se distinguen, especificando cómo la varianza condicional de los errores (\(\sigma_t^2\)) evoluciona a lo largo del tiempo:
+   \[ \sigma_t^2 = \alpha_0 + \sum_{i=1}^{q} \alpha_i \epsilon_{t-i}^2 + \sum_{j=1}^{p} \beta_j \sigma_{t-j}^2 \]
+   Aquí, \(\sigma_t^2\) es la varianza condicional del término de error en el tiempo \(t\), \(\alpha_0\) es un término constante, \(\alpha_i\) son los coeficientes que miden el impacto de los choques de información pasada sobre la volatilidad actual (componentes ARCH), y \(\beta_j\) son los coeficientes que miden el impacto de la volatilidad pasada en la volatilidad actual (componentes GARCH).
+
+#### Interpretación de los Parámetros
+
+- **\(\alpha_0\)**: Representa el nivel base de la volatilidad cuando no hay información pasada. Debe ser positivo para asegurar que la varianza condicional sea positiva.
+
+- **\(\alpha_i\)**: Mide el efecto directo de los choques pasados en la volatilidad actual. Valores mayores indican que eventos recientes tienen un impacto significativo en la volatilidad actual.
+
+- **\(\beta_j\)**: Mide la persistencia de la volatilidad a lo largo del tiempo. Valores cercanos a 1 indican una alta persistencia, significando que la volatilidad tarda en disiparse después de un choque.
+
+#### Propiedades y Aplicaciones
+
+- **Agrupación de Volatilidad**: Los modelos GARCH capturan efectivamente la agrupación de volatilidad observada en muchas series temporales financieras.
+
+- **Predicción de Volatilidad**: Son ampliamente usados para predecir la volatilidad futura, lo cual es crucial para la valoración de opciones y otros instrumentos financieros, así como para la gestión de riesgos.
+
+- **Análisis de la Persistencia de la Volatilidad**: La suma de los coeficientes \(\alpha_i\) y \(\beta_j\) proporciona una medida de la persistencia de la volatilidad. Una suma cercana a 1 indica que la volatilidad es altamente persistente.
+
+#### Implementación 
+
+##### **GRACH(1,1)**
+
+```{python pressure_13, echo= TRUE, eval=TRUE}
+
+modelo_garch_1_1 = arch_model(data['Rendimientos'], vol='Garch', p=1, q=1)
+resultado_garch_1_1 = modelo_garch_1_1.fit(update_freq=5)
+
+print(resultado_garch_1_1.summary())
+```
+
+##### **GRACH(1,2)**
+
+```{python pressure_13_1, echo= FALSE, eval=TRUE}
+
+modelo_garch_1_1 = arch_model(data['Rendimientos'], vol='Garch', p=1, q=2)
+resultado_garch_1_1 = modelo_garch_1_1.fit(update_freq=5)
+
+print(resultado_garch_1_1.summary())
+```
+
+##### **GRACH(2,1)**
+
+```{python pressure_13_2, echo= FALSE, eval=TRUE}
+
+modelo_garch_1_1 = arch_model(data['Rendimientos'], vol='Garch', p=2, q=1)
+resultado_garch_1_1 = modelo_garch_1_1.fit(update_freq=5)
+
+print(resultado_garch_1_1.summary())
+```
+
+##### **GRACH(2,2)**
+
+```{python pressure_13_3, echo= FALSE, eval=TRUE}
+
+modelo_garch_1_1 = arch_model(data['Rendimientos'], vol='Garch', p=2, q=2)
+resultado_garch_1_1 = modelo_garch_1_1.fit(update_freq=5)
+
+print(resultado_garch_1_1.summary())
+```
+
+# Videos y lecturas sugeridos 
+
+- Lectura, [How Implied Volatility (IV) Works With Options and Examples](https://www.investopedia.com/terms/i/iv.asp)
+
+- Lectura, [Implied Volatility in R — assess options risk correctly](https://towardsdatascience.com/implied-volatility-in-r-assess-options-risk-correctly-70fe36843474)
+
+- Video, [Time Series Talk : ARCH Model](https://youtu.be/Li95a2biFCU?si=OrJ5V1L0ClxhQWYi)
+
+- Video, [GARCH Model : Time Series Talk](https://youtu.be/inoBpq1UEn4?si=83GcgQyDsO8IkGai)
+
+- Lectura, [Time Series Model(s) — ARCH and GARCH](https://medium.com/@ranjithkumar.rocking/time-series-model-s-arch-and-garch-2781a982b448)
+
+- Lectura, [Forecasting Volatility: Deep Dive into ARCH & GARCH Models](https://medium.com/@corredaniel1500/forecasting-volatility-deep-dive-into-arch-garch-models-46cd1945872b)
+
+
+

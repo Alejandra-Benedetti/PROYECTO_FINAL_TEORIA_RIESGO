@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #F0F4F8;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0 8px 0;
+  overflow: hidden;
+}
+
+.titulo {
+  font-size: 1.45rem; font-weight: 700; color: #1e293b;
+  letter-spacing: -0.3px; margin-bottom: 2px;
+}
+.subtitulo { font-size: 0.82rem; color: #64748b; margin-bottom: 6px; }
+
+.prog-wrap { width: 420px; margin-bottom: 8px; text-align: center; }
+.prog-label { font-size: 0.72rem; color: #64748b; margin-bottom: 3px; }
+.prog-track {
+  width: 100%; height: 6px; background: #dde5f0;
+  border-radius: 3px; overflow: hidden;
+}
+.prog-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #1F77B4, #5aacdc);
+  border-radius: 3px; transition: width 0.6s ease;
+}
+
+.estado { font-size: 0.72rem; font-weight: 600; color: #94a3b8; margin-bottom: 10px; }
+
+.ring-wrap { position: relative; width: 560px; height: 560px; }
+.ring-wrap::before {
+  content: '';
+  position: absolute;
+  width: 398px; height: 398px;
+  top: 81px; left: 81px;
+  border-radius: 50%;
+  border: 2px dashed rgba(31,119,180,0.22);
+  pointer-events: none;
+}
+
+/* ── Esfera base ─────────────────────────── */
+.esfera {
+  position: absolute;
+  width: 100px; height: 100px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 33% 28%, #ffffff 0%, #eaf2fb 48%, #c8ddf5 100%);
+  border: 2.5px solid #1F77B4;
+  box-shadow: 0 5px 18px rgba(31,119,180,0.18), inset 0 2px 5px rgba(255,255,255,0.85);
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; cursor: pointer;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  user-select: none;
+}
+.esfera:hover {
+  transform: scale(1.12);
+  box-shadow: 0 10px 28px rgba(31,119,180,0.32), inset 0 2px 5px rgba(255,255,255,0.85);
+}
+.esfera:active { transform: scale(1.04); }
+
+/* ── Activa ──────────────────────────────── */
+.esfera-activa {
+  border: 3.5px solid #0d47a1 !important;
+  background: radial-gradient(circle at 33% 28%, #ffffff 0%, #d4e8ff 48%, #aed0f5 100%) !important;
+  box-shadow:
+    0 0 0 7px rgba(13,71,161,0.16),
+    0 8px 26px rgba(31,119,180,0.42),
+    inset 0 2px 5px rgba(255,255,255,0.85) !important;
+}
+.esfera-central.esfera-activa {
+  border: 5px solid #0d47a1 !important;
+  box-shadow:
+    0 0 0 14px rgba(13,71,161,0.18),
+    0 0 60px rgba(31,119,180,0.65),
+    0 10px 24px rgba(0,0,0,0.14) !important;
+}
+
+/* ── Esfera central DATOS ────────────────── */
+.esfera-central {
+  position: absolute;
+  width: 130px; height: 130px;
+  top: 215px; left: 215px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 33% 28%, #ffffff 0%, #dbeeff 52%, #aed0f5 100%);
+  border: 4px solid #1F77B4;
+  box-shadow:
+    0 0 0 9px rgba(31,119,180,0.11),
+    0 0 40px rgba(31,119,180,0.38),
+    0 8px 20px rgba(0,0,0,0.11);
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; cursor: pointer;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  user-select: none;
+}
+.esfera-central:hover {
+  transform: scale(1.07);
+  box-shadow:
+    0 0 0 12px rgba(31,119,180,0.16),
+    0 0 52px rgba(31,119,180,0.50),
+    0 10px 24px rgba(0,0,0,0.14);
+}
+
+/* ── Texto ───────────────────────────────── */
+.e-label { font-size: 0.60rem; font-weight: 700; color: #1e3a5f; line-height: 1.4; padding: 0 7px; }
+.e-num   { font-size: 0.50rem; color: #5a8fc2; font-weight: 600; margin-top: 2px; }
+.e-centro-label { font-size: 1.0rem; font-weight: 700; color: #1F77B4; letter-spacing: 2.5px; }
+.e-centro-sub   { font-size: 0.55rem; color: #5a8fc2; margin-top: 2px; font-weight: 500; }
+
+/* ── Posiciones reloj (radio 200px, centro 280,280) ── */
+/* 12:00 */ .m1 { top:  30px; left: 230px; }
+/* 01:30 */ .m2 { top: 111px; left: 404px; }
+/* 03:00 */ .m3 { top: 230px; left: 480px; }
+/* 04:30 */ .m4 { top: 349px; left: 404px; }
+/* 06:00 */ .m5 { top: 430px; left: 230px; }
+/* 07:30 */ .m6 { top: 349px; left:  56px; }
+/* 09:00 */ .m7 { top: 230px; left: -20px; }
+/* 10:30 */ .m8 { top: 111px; left:  56px; }
+</style>
+</head>
+<body>
+
+<div class="titulo">Plataforma Financiera Cuantitativa</div>
+<div class="subtitulo">RiskLab USTA &mdash; Teoria del Riesgo</div>
+
+<div class="prog-wrap">
+  <div class="prog-label">Progreso del analisis</div>
+  <div class="prog-track">
+    <div class="prog-fill" id="prog-fill"></div>
+  </div>
+</div>
+
+<div class="estado" id="estado-datos">Sin datos cargados</div>
+
+<div class="ring-wrap">
+
+  <!-- Central -->
+  <div class="esfera-central" id="sphere-datos" onclick="onSphereClick('datos')">
+    <div class="e-centro-label">DATOS</div>
+    <div class="e-centro-sub">Yahoo Finance</div>
+  </div>
+
+  <!-- M1 12:00 -->
+  <div class="esfera m1" id="sphere-m1" onclick="onSphereClick('m1')">
+    <div class="e-label">Analisis<br>Tecnico</div>
+    <div class="e-num">M 1</div>
+  </div>
+
+  <!-- M2 01:30 -->
+  <div class="esfera m2" id="sphere-m2" onclick="onSphereClick('m2')">
+    <div class="e-label">Rendim.<br>Volatilidad</div>
+    <div class="e-num">M 2</div>
+  </div>
+
+  <!-- M3 03:00 -->
+  <div class="esfera m3" id="sphere-m3" onclick="onSphereClick('m3')">
+    <div class="e-label">ARCH<br>GARCH</div>
+    <div class="e-num">M 3</div>
+  </div>
+
+  <!-- M4 04:30 -->
+  <div class="esfera m4" id="sphere-m4" onclick="onSphereClick('m4')">
+    <div class="e-label">CAPM<br>Beta</div>
+    <div class="e-num">M 4</div>
+  </div>
+
+  <!-- M5 06:00 -->
+  <div class="esfera m5" id="sphere-m5" onclick="onSphereClick('m5')">
+    <div class="e-label">VaR<br>CVaR</div>
+    <div class="e-num">M 5</div>
+  </div>
+
+  <!-- M6 07:30 -->
+  <div class="esfera m6" id="sphere-m6" onclick="onSphereClick('m6')">
+    <div class="e-label">Markowitz</div>
+    <div class="e-num">M 6</div>
+  </div>
+
+  <!-- M7 09:00 -->
+  <div class="esfera m7" id="sphere-m7" onclick="onSphereClick('m7')">
+    <div class="e-label">Senales<br>Trading</div>
+    <div class="e-num">M 7</div>
+  </div>
+
+  <!-- M8 10:30 -->
+  <div class="esfera m8" id="sphere-m8" onclick="onSphereClick('m8')">
+    <div class="e-label">Macro<br>Benchmark</div>
+    <div class="e-num">M 8</div>
+  </div>
+
+</div>
+
+<script>
+// ── Progreso por modulo ───────────────────────────────
+var PROGRESO = {
+  "datos": 5,
+  "m1": 15, "m2": 28, "m3": 41,
+  "m4": 54, "m5": 67, "m6": 80,
+  "m7": 91, "m8": 100
+};
+
+// ── Protocolo Streamlit Component ────────────────────
+function sendMsg(type, data) {
+  var msg = Object.assign({ isStreamlitMessage: true, type: type }, data || {});
+  window.parent.postMessage(msg, "*");
+}
+function onReady()     { sendMsg("streamlit:componentReady", { apiVersion: 1 }); }
+function setHeight()   { sendMsg("streamlit:setFrameHeight", { height: document.body.scrollHeight + 16 }); }
+function sendValue(v)  { sendMsg("streamlit:setComponentValue", { value: v, dataType: "json" }); }
+
+// ── Recibir datos desde Python ────────────────────────
+window.addEventListener("message", function(evt) {
+  if (!evt.data || evt.data.type !== "streamlit:render") return;
+  var args = evt.data.args || {};
+  if (args.modulo_activo) {
+    updateActiveSphere(args.modulo_activo);
+    updateProgress(args.modulo_activo);
+  }
+  if (args.datos_cargados !== undefined) {
+    updateDataStatus(args.datos_cargados, args.tickers_str || "");
+  }
+  setHeight();
+});
+
+// ── Click en esfera ───────────────────────────────────
+function onSphereClick(moduleKey) {
+  updateActiveSphere(moduleKey);
+  updateProgress(moduleKey);
+  sendValue(moduleKey);
+}
+
+// ── Actualizar esfera activa (resaltar) ───────────────
+function updateActiveSphere(activeKey) {
+  document.querySelectorAll('.esfera, .esfera-central').forEach(function(el) {
+    el.classList.remove('esfera-activa');
+  });
+  var el = document.getElementById('sphere-' + activeKey);
+  if (el) el.classList.add('esfera-activa');
+}
+
+// ── Barra de progreso ─────────────────────────────────
+function updateProgress(moduleKey) {
+  var pct  = PROGRESO[moduleKey] || 0;
+  var fill = document.getElementById('prog-fill');
+  if (fill) fill.style.width = pct + '%';
+}
+
+// ── Estado de datos ───────────────────────────────────
+function updateDataStatus(loaded, tickers) {
+  var el = document.getElementById('estado-datos');
+  if (!el) return;
+  el.textContent = loaded ? ('Datos cargados: ' + tickers) : 'Sin datos cargados';
+  el.style.color  = loaded ? '#16a34a' : '#94a3b8';
+}
+
+// ── Inicializar ───────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function() {
+  onReady();
+  setHeight();
+});
+</script>
+</body>
+</html>

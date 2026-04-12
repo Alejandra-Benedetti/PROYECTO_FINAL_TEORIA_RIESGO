@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pdb
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# Secrets — NEVER subir al repositorio
+.env
+
+# Streamlit cache
+.streamlit/cache/
+.streamlit/secrets.toml
+
+# IDE / OS
+.idea/
+.vscode/
+.qodo/
+.qwen/
+*.suo
+*.user
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Outputs temporales
+outputs/
+*.log
+
+# Jupyter
+.ipynb_checkpoints/

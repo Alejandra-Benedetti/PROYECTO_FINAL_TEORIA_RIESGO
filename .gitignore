@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pdb
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# Secrets — NUNCA subir al repositorio
+TEORIA_PROYECTO/.env
+
+# Streamlit
+.streamlit/cache/
+.streamlit/secrets.toml
+
+# IDE / herramientas locales
+.idea/
+.vscode/
+.qodo/
+.qwen/
+*.suo
+*.user
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Outputs y backups temporales
+TEORIA_PROYECTO/outputs/
+TEORIA_PROYECTO/utils/calculations.py.backup
+
+# Jupyter
+.ipynb_checkpoints/
