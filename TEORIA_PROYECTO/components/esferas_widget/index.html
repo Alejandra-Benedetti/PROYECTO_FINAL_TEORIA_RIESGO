@@ -114,14 +114,15 @@ body {
 .e-centro-sub   { font-size: 0.55rem; color: #5a8fc2; margin-top: 2px; font-weight: 500; }
 
 /* ── Posiciones reloj (radio 200px, centro 280,280) ── */
-/* 12:00 */ .m1 { top:  30px; left: 230px; }
-/* 01:30 */ .m2 { top: 111px; left: 404px; }
-/* 03:00 */ .m3 { top: 230px; left: 480px; }
-/* 04:30 */ .m4 { top: 349px; left: 404px; }
-/* 06:00 */ .m5 { top: 430px; left: 230px; }
-/* 07:30 */ .m6 { top: 349px; left:  56px; }
-/* 09:00 */ .m7 { top: 230px; left: -20px; }
-/* 10:30 */ .m8 { top: 111px; left:  56px; }
+/* 12:00 */ .m1   { top:  30px; left: 230px; }
+/* 01:20 */ .m2   { top:  93px; left: 393px; }
+/* 02:40 */ .m3   { top: 197px; left: 458px; }
+/* 04:00 */ .m4   { top: 315px; left: 430px; }
+/* 05:20 */ .m5   { top: 402px; left: 339px; }
+/* 06:40 */ .m6   { top: 420px; left: 181px; }
+/* 08:00 */ .m7   { top: 345px; left:  82px; }
+/* 09:20 */ .m8   { top: 211px; left:  40px; }
+/* 10:40 */ .comp { top: 100px; left:  75px; }
 </style>
 </head>
 <body>
@@ -188,10 +189,16 @@ body {
     <div class="e-num">M 7</div>
   </div>
 
-  <!-- M8 10:30 -->
+  <!-- M8 09:20 -->
   <div class="esfera m8" id="sphere-m8" onclick="onSphereClick('m8')">
     <div class="e-label">Macro<br>Benchmark</div>
     <div class="e-num">M 8</div>
+  </div>
+
+  <!-- COMP 10:40 -->
+  <div class="esfera comp" id="sphere-comp" onclick="onSphereClick('comp')" style="border-color:#764ba2; background: radial-gradient(circle at 33% 28%,#fff 0%,#ede7f6 48%,#ce93d8 100%);">
+    <div class="e-label" style="color:#4a148c;">Compa&shy;ración</div>
+    <div class="e-num" style="color:#7b1fa2;">⊕</div>
   </div>
 
 </div>
@@ -200,9 +207,9 @@ body {
 // ── Progreso por modulo ───────────────────────────────
 var PROGRESO = {
   "datos": 5,
-  "m1": 15, "m2": 28, "m3": 41,
-  "m4": 54, "m5": 67, "m6": 80,
-  "m7": 91, "m8": 100
+  "m1": 15, "m2": 26, "m3": 37,
+  "m4": 48, "m5": 59, "m6": 70,
+  "m7": 81, "m8": 92, "comp": 100
 };
 
 // ── Protocolo Streamlit Component ────────────────────

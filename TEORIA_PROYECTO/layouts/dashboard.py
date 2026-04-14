@@ -30,15 +30,14 @@ from utils.calculations import (
     sortino_ratio,
     volatilidad_anualizada,
     rendimiento_anualizado,
-    calcular_sma,
-    calcular_rsi,
-    calcular_macd,
-    calcular_bollinger,
     estimar_garch,
     calcular_capm,
     optimizar_portafolio,
     COMPRA, VENTA, NEUTRAL,
 )
+
+# ── Módulo comparación (usado directamente en fns, sin wrapper) ──
+from modules.modulo_comparacion import contenido_comparacion
 
 # ── Componente bidireccional de esferas ──────────────────────
 _SPHERE_DIR = _os.path.normpath(_os.path.join(
@@ -315,15 +314,16 @@ CSS_DISENO = """
 # ============================================================
 
 MODULOS_MAP = {
-    "datos":   ("DATOS — Yahoo Finance",               "contenido_datos"),
-    "m1":      ("Modulo 1 — Analisis Tecnico",          "contenido_analisis_tecnico"),
-    "m2":      ("Modulo 2 — Rendimientos",              "contenido_rendimientos"),
-    "m3":      ("Modulo 3 — ARCH / GARCH",              "contenido_garch"),
-    "m4":      ("Modulo 4 — CAPM y Beta",               "contenido_capm"),
-    "m5":      ("Modulo 5 — VaR y CVaR",                "contenido_var_cvar"),
-    "m6":      ("Modulo 6 — Optimizacion Markowitz",    "contenido_markowitz"),
-    "m7":      ("Modulo 7 — Senales de Trading",        "contenido_senales"),
-    "m8":      ("Modulo 8 — Macro y Benchmark",         "contenido_macro"),
+    "datos":  ("DATOS — Yahoo Finance",               "contenido_datos"),
+    "m1":     ("Modulo 1 — Analisis Tecnico",          "contenido_analisis_tecnico"),
+    "m2":     ("Modulo 2 — Rendimientos",              "contenido_rendimientos"),
+    "m3":     ("Modulo 3 — ARCH / GARCH",              "contenido_garch"),
+    "m4":     ("Modulo 4 — CAPM y Beta",               "contenido_capm"),
+    "m5":     ("Modulo 5 — VaR y CVaR",                "contenido_var_cvar"),
+    "m6":     ("Modulo 6 — Optimizacion Markowitz",    "contenido_markowitz"),
+    "m7":     ("Modulo 7 — Senales de Trading",        "contenido_senales"),
+    "m8":     ("Modulo 8 — Macro y Benchmark",         "contenido_macro"),
+    "comp":   ("Comparacion de Activos",               "contenido_comparacion"),
 }
 
 
@@ -478,214 +478,58 @@ def contenido_datos():
 
 
 def contenido_analisis_tecnico():
-    """Contenido del módulo Análisis Técnico."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    activo = st.selectbox("Seleccionar Activo:", list(datos.columns), key="activo_tecnico")
-    precios = datos[activo]
-    
-    with st.spinner("Calculando indicadores técnicos..."):
-        time.sleep(0.5)
-        sma = calcular_sma(precios)
-        rsi = calcular_rsi(precios)
-        macd, macd_sig, _ = calcular_macd(precios)
-        bb_up, bb_mid, bb_low = calcular_bollinger(precios)
-    
-    st.markdown("### Indicadores Técnicos Calculados")
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Precio", f"${precios.iloc[-1]:,.2f}")
-    rsi_val = rsi.dropna().iloc[-1] if len(rsi.dropna()) > 0 else 0
-    col2.metric("RSI (14)", f"{rsi_val:.2f}")
-    macd_val = macd.dropna().iloc[-1] if len(macd.dropna()) > 0 else 0
-    col3.metric("MACD", f"{macd_val:.4f}")
-    col4.metric("Bollinger", f"${bb_up.iloc[-1]:,.2f}")
-    
-    if rsi_val > 70:
-        st.info(f"RSI {rsi_val:.2f}: Zona de sobrecompra")
-    elif rsi_val < 30:
-        st.success(f"RSI {rsi_val:.2f}: Zona de sobreventa")
-    else:
-        st.info(f"RSI {rsi_val:.2f}: Zona neutral")
-    
+    """Módulo 1 — delegado a modules/modulo_1_tecnico.py"""
+    from modules.modulo_1_tecnico import contenido_analisis_tecnico as _m1
+    _m1()
     st.session_state.modulos_completados.append("Analisis Tecnico")
 
 
 def contenido_rendimientos():
-    """Contenido del módulo Rendimientos."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    rend = calcular_rendimientos(datos, "log")
-    
-    st.markdown("### Estadísticas de Rendimientos")
-    stats = []
-    for t in datos.columns:
-        r = rend[t].dropna()
-        s = estadisticas_descriptivas(r)
-        stats.append({
-            "Activo": t,
-            "Media":    f"{s['media']:.4%}",
-            "Desv. Std":f"{s['volatilidad']:.4%}",
-            "Sharpe":   f"{sharpe_ratio(r):.4f}",
-        })
-    st.dataframe(pd.DataFrame(stats), use_container_width=True, hide_index=True)
+    """Módulo 2 — delegado a modules/modulo_2_rendimientos.py"""
+    from modules.modulo_2_rendimientos import contenido_rendimientos as _m2
+    _m2()
     st.session_state.modulos_completados.append("Rendimientos")
 
 
 def contenido_garch():
-    """Contenido del módulo GARCH."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    activo = st.selectbox("Seleccionar Activo:", list(datos.columns), key="activo_garch")
-    
-    st.latex(r"\sigma_t^2 = \omega + \alpha \epsilon_{t-1}^2 + \beta \sigma_{t-1}^2")
-    
-    if st.button("Estimar GARCH(1,1)", type="primary"):
-        with st.spinner("Estimando modelo GARCH..."):
-            rend = calcular_rendimientos(datos[activo], "log").dropna()
-            res = estimar_garch(rend)
-            if res:
-                st.session_state[f'garch_{activo}'] = res
-                st.success("Modelo estimado exitosamente")
-    
-    if f'garch_{activo}' in st.session_state:
-        res = st.session_state[f'garch_{activo}']
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("w", f"{res['omega']:.6f}")
-        col2.metric("a", f"{res['alpha']:.6f}")
-        col3.metric("b", f"{res['beta']:.6f}")
-        col4.metric("Persist.", f"{res['persistencia']:.4f}")
-        st.session_state.modulos_completados.append("ARCH/GARCH")
+    """Módulo 3 — delegado a modules/modulo_3_garch.py"""
+    from modules.modulo_3_garch import contenido_garch as _m3
+    _m3()
+    st.session_state.modulos_completados.append("ARCH/GARCH")
 
 
 def contenido_capm():
-    """Contenido del módulo CAPM."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    if BENCHMARK not in datos.columns:
-        st.error(f"{BENCHMARK} no encontrado"); return
-    
-    activo = st.selectbox("Seleccionar Activo:", [t for t in datos.columns if t != BENCHMARK], key="activo_capm")
-    
-    st.latex(r"E(R_i) = R_f + \beta(R_m - R_f)")
-    
-    with st.spinner("Calculando CAPM..."):
-        ra = calcular_rendimientos(datos[activo]).dropna()
-        rm = calcular_rendimientos(datos[BENCHMARK]).dropna()
-        fc = ra.index.intersection(rm.index)
-        res = calcular_capm(ra.loc[fc], rm.loc[fc])
-    
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Beta",    f"{res['beta']:.4f}")
-    col2.metric("Alpha",   f"{res['alpha_anual']:.4%}")
-    col3.metric("R²",      f"{res['r2']:.4f}")
-    col4.metric("p-valor", f"{res['p_value']:.4f}")
+    """Módulo 4 — delegado a modules/modulo_4_capm.py"""
+    from modules.modulo_4_capm import contenido_capm as _m4
+    _m4()
     st.session_state.modulos_completados.append("CAPM")
 
 
 def contenido_var_cvar():
-    """Contenido del módulo VaR y CVaR."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    activo = st.selectbox("Seleccionar Activo:", list(datos.columns), key="activo_var")
-    conf = st.slider("Nivel de Confianza:", 0.90, 0.99, 0.95, 0.01)
-    rend = calcular_rendimientos(datos[activo]).dropna()
-    
-    vp = var_parametrico(rend, conf)
-    vh = var_historico(rend, conf)
-    vm = var_montecarlo(rend, conf)
-    
-    st.markdown(f"### Value at Risk ({conf:.0%})")
-    col1, col2, col3 = st.columns(3)
-    col1.metric("VaR Param.", f"{vp['VaR']*100:.3f}%")
-    col2.metric("VaR Hist.",  f"{vh['VaR']*100:.3f}%")
-    col3.metric("VaR MC",     f"{vm['VaR']*100:.3f}%")
+    """Módulo 5 — delegado a modules/modulo_5_var.py"""
+    from modules.modulo_5_var import contenido_var_cvar as _m5
+    _m5()
     st.session_state.modulos_completados.append("VaR y CVaR")
 
 
 def contenido_markowitz():
-    """Contenido del módulo Markowitz."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    
-    if st.button("Optimizar Portafolio", type="primary"):
-        with st.spinner("Optimizando portafolio..."):
-            rend = calcular_rendimientos(datos, "log").dropna()
-            res = optimizar_portafolio(rend)
-            st.session_state['markowitz'] = res
-            st.success("Optimización completada")
-    
-    if 'markowitz' in st.session_state:
-        res = st.session_state['markowitz']
-        mvp = res['mvp']
-        col1, col2, col3 = st.columns(3)
-        col1.metric("MVP Vol.", f"{mvp['Volatilidad']*100:.2f}%")
-        col2.metric("MVP Ret.", f"{mvp['Retorno']*100:.2f}%")
-        col3.metric("MVP Sharpe", f"{mvp['Sharpe']:.4f}")
-        st.session_state.modulos_completados.append("Markowitz")
+    """Módulo 6 — delegado a modules/modulo_6_markowitz.py"""
+    from modules.modulo_6_markowitz import contenido_markowitz as _m6
+    _m6()
+    st.session_state.modulos_completados.append("Markowitz")
 
 
 def contenido_senales():
-    """Contenido del módulo Señales."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    activo = st.selectbox("Seleccionar Activo:", list(datos.columns), key="activo_senales")
-    precios = datos[activo]
-    
-    with st.spinner("Calculando señales..."):
-        rsi = calcular_rsi(precios)
-        macd, macd_sig, _ = calcular_macd(precios)
-    
-    rsi_val = rsi.dropna().iloc[-1]
-    macd_val = macd.dropna().iloc[-1]
-    
-    col1, col2 = st.columns(2)
-    col1.metric("RSI", f"{rsi_val:.2f}")
-    col2.metric("MACD", f"{macd_val:.4f}")
-    
-    if rsi_val > 70:
-        st.info("SOBRECOMPRA - Señal de VENTA")
-    elif rsi_val < 30:
-        st.success("SOBREVENTA - Señal de COMPRA")
-    else:
-        st.info("NEUTRAL")
+    """Módulo 7 — delegado a modules/modulo_7_senales.py"""
+    from modules.modulo_7_senales import contenido_senales as _m7
+    _m7()
     st.session_state.modulos_completados.append("Senales")
 
 
 def contenido_macro():
-    """Contenido del módulo Macro."""
-    if st.session_state.datos is None:
-        st.warning("Primero carga datos en el módulo DATOS"); return
-    
-    datos = st.session_state.datos
-    if BENCHMARK not in datos.columns:
-        st.error("Benchmark no encontrado"); return
-    
-    st.markdown("### Rendimientos vs Benchmark")
-    rend = calcular_rendimientos(datos, "log").dropna()
-    tabla = []
-    for t in datos.columns:
-        r = rend[t]
-        tabla.append({
-            "Activo": t,
-            "Retorno Anual": f"{rendimiento_anualizado(r):.2%}",
-            "Volatilidad": f"{volatilidad_anualizada(r):.2%}",
-            "Sharpe": f"{sharpe_ratio(r):.4f}",
-        })
-    st.dataframe(pd.DataFrame(tabla), use_container_width=True, hide_index=True)
+    """Módulo 8 — delegado a modules/modulo_8_macro.py"""
+    from modules.modulo_8_macro import contenido_macro as _m8
+    _m8()
     st.session_state.modulos_completados.append("Macro")
 
 
@@ -714,6 +558,7 @@ def _abrir_modulo():
         "contenido_markowitz":        contenido_markowitz,
         "contenido_senales":          contenido_senales,
         "contenido_macro":            contenido_macro,
+        "contenido_comparacion":      contenido_comparacion,
     }
     if fn_name in fns:
         fns[fn_name]()
