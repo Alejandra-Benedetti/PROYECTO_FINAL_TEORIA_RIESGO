@@ -205,64 +205,84 @@ _DARK = dict(
 
 
 def fig_serie_rendimientos(r: pd.Series, ticker: str) -> go.Figure:
-    """Serie temporal de rendimientos con bandas ±1σ y ±2σ."""
-    mu  = r.mean()
+    """Línea de rendimientos diarios. Pregunta: ¿Es estable o muy volátil?"""
     sig = r.std()
-
     colores = ["#26a69a" if v >= 0 else "#ef5350" for v in r]
 
     fig = go.Figure()
-    fig.add_trace(go.Bar(
+    # Zona normal (±2σ)
+    fig.add_hrect(
+        y0=-2 * sig, y1=2 * sig,
+        fillcolor="rgba(255,152,0,0.07)", line_width=0,
+        annotation_text="Zona normal de cambios",
+        annotation_position="top left",
+        annotation_font=dict(size=11, color="#FF9800"),
+    )
+    # Línea de rendimientos
+    fig.add_trace(go.Scatter(
         x=r.index, y=r.values,
-        name="Rendimiento diario",
-        marker_color=colores, opacity=0.85,
+        mode="lines",
+        name="Cambio diario",
+        line=dict(color="#667eea", width=1.2),
+        fill="tozeroy",
+        fillcolor="rgba(102,126,234,0.08)",
     ))
-
-    for k, color, label in [(1, "rgba(255,152,0,0.25)", "±1σ"),
-                              (2, "rgba(239,83,80,0.15)", "±2σ")]:
-        fig.add_hrect(y0=mu - k*sig, y1=mu + k*sig,
-                      fillcolor=color, line_width=0, annotation_text=label,
-                      annotation_position="left")
-
     fig.add_hline(y=0, line=dict(color="rgba(255,255,255,0.3)", width=1))
+
+    pct_extremos = (r.abs() > 2 * sig).mean() * 100
     fig.update_layout(
-        title=f"{ticker} — Serie de Rendimientos Logarítmicos",
-        xaxis_title="Fecha", yaxis_title="Rendimiento",
-        showlegend=False, height=340, **_DARK,
+        title=dict(
+            text=f"{ticker} — ¿Es estable o muy volátil?  |  Días con cambios extremos: {pct_extremos:.1f}%",
+            font=dict(size=15),
+        ),
+        xaxis_title="Fecha",
+        yaxis_title="Cambio diario (%)",
+        showlegend=False,
+        height=340,
+        **_DARK,
     )
     return fig
 
 
 def fig_histograma(r: pd.Series, ticker: str) -> go.Figure:
-    """Histograma de rendimientos vs curva normal teórica."""
-    mu, sig = r.mean(), r.std()
-    x_norm  = np.linspace(r.min(), r.max(), 300)
-    y_norm  = sp_stats.norm.pdf(x_norm, mu, sig)
-
+    """Histograma simple de rendimientos. Pregunta: ¿Hay muchos cambios extremos?"""
+    sig = r.std()
+    # Colorear barras: rojo si caída extrema, verde si subida extrema, gris si normal
     fig = go.Figure()
     fig.add_trace(go.Histogram(
-        x=r.values, nbinsx=60,
-        name="Rendimientos",
-        histnorm="probability density",
-        marker_color="#667eea", opacity=0.75,
+        x=r.values,
+        nbinsx=50,
+        name="Días",
+        marker_color="#667eea",
+        opacity=0.80,
     ))
-    fig.add_trace(go.Scatter(
-        x=x_norm, y=y_norm,
-        name="Normal teórica",
-        line=dict(color="#FF9800", width=2.5),
-    ))
-    # Curva KDE empírica
-    kde = sp_stats.gaussian_kde(r)
-    fig.add_trace(go.Scatter(
-        x=x_norm, y=kde(x_norm),
-        name="KDE empírica",
-        line=dict(color="#26a69a", width=2, dash="dot"),
-    ))
+    # Línea de pérdida extrema (-2σ)
+    fig.add_vline(
+        x=-2 * sig,
+        line=dict(color="#EF5350", width=2, dash="dash"),
+        annotation_text="Pérdida fuerte",
+        annotation_position="top",
+        annotation_font=dict(color="#EF5350", size=11),
+    )
+    # Línea de ganancia extrema (+2σ)
+    fig.add_vline(
+        x=2 * sig,
+        line=dict(color="#26a69a", width=2, dash="dash"),
+        annotation_text="Ganancia fuerte",
+        annotation_position="top",
+        annotation_font=dict(color="#26a69a", size=11),
+    )
+    fig.add_vline(x=0, line=dict(color="rgba(255,255,255,0.3)", width=1))
     fig.update_layout(
-        title="Histograma + Distribución Normal",
-        xaxis_title="Rendimiento", yaxis_title="Densidad",
-        legend=dict(orientation="h", y=1.02, x=0),
-        height=340, **_DARK,
+        title=dict(
+            text=f"{ticker} — ¿Hay muchos cambios extremos?",
+            font=dict(size=15),
+        ),
+        xaxis_title="Cambio diario",
+        yaxis_title="Cantidad de días",
+        showlegend=False,
+        height=340,
+        **_DARK,
     )
     return fig
 
@@ -367,7 +387,7 @@ def fig_volatilidad_clustering(r: pd.Series,
 
 def interpretar(stats_d: dict, norm_d: dict, hechos_d: dict) -> list[dict]:
     """
-    Genera interpretaciones automáticas sobre rendimientos.
+    Genera interpretaciones en lenguaje humano sobre rendimientos.
 
     Returns:
         Lista de dicts con claves: titulo, detalle, tipo
@@ -375,67 +395,84 @@ def interpretar(stats_d: dict, norm_d: dict, hechos_d: dict) -> list[dict]:
     msgs = []
     sig_a = stats_d["sigma_anual"]
     s     = stats_d["asimetria"]
-    k     = stats_d["curtosis"]
 
-    # Volatilidad
+    # Nivel de cambios (volatilidad)
     if sig_a > 0.40:
-        msgs.append({"titulo": "🔴 Alta volatilidad extrema",
-                     "detalle": f"Volatilidad anualizada de {sig_a:.1%}. Activo de muy alto riesgo.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": "🔴 El activo tiene cambios muy fuertes y frecuentes",
+            "detalle": (f"En promedio, el precio puede moverse un {sig_a:.0%} en un año. "
+                        "Es un activo de muy alto riesgo."),
+            "tipo": "error",
+        })
     elif sig_a > 0.20:
-        msgs.append({"titulo": "🟠 Alta volatilidad",
-                     "detalle": f"Volatilidad anualizada de {sig_a:.1%}. Por encima de la media del mercado.",
-                     "tipo": "warning"})
+        msgs.append({
+            "titulo": "🟠 El activo tiene cambios considerables",
+            "detalle": (f"Sus movimientos anuales son de aproximadamente {sig_a:.0%}. "
+                        "Más agitado que el mercado promedio."),
+            "tipo": "warning",
+        })
     else:
-        msgs.append({"titulo": "🟢 Volatilidad moderada",
-                     "detalle": f"Volatilidad anualizada de {sig_a:.1%}. Dentro de rangos normales.",
-                     "tipo": "success"})
+        msgs.append({
+            "titulo": "🟢 El activo tiene cambios moderados",
+            "detalle": (f"Sus movimientos anuales son de aproximadamente {sig_a:.0%}. "
+                        "Dentro de lo normal para el mercado."),
+            "tipo": "success",
+        })
 
-    # Normalidad Jarque-Bera
-    if not norm_d["jb_normal"]:
-        msgs.append({"titulo": "🔴 Distribución no normal (Jarque-Bera)",
-                     "detalle": f"p-value = {norm_d['jb_p']:.4f} < 0.05. Los rendimientos NO siguen una distribución normal.",
-                     "tipo": "error"})
-    else:
-        msgs.append({"titulo": "🟢 Distribución compatible con normalidad (JB)",
-                     "detalle": f"p-value = {norm_d['jb_p']:.4f} ≥ 0.05.",
-                     "tipo": "success"})
-
-    # Colas pesadas
+    # Cambios extremos inesperados
     if hechos_d["colas_pesadas"]:
-        msgs.append({"titulo": "🔴 Colas pesadas detectadas",
-                     "detalle": f"Curtosis exceso = {k:.2f} > 0. Mayor riesgo de eventos extremos inesperados.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": "🔴 Los cambios extremos ocurren más de lo esperado",
+            "detalle": ("Este activo ha tenido caídas o subidas muy bruscas con más frecuencia "
+                        "de lo que sería normal. Los eventos de sorpresa son más probables."),
+            "tipo": "error",
+        })
     else:
-        msgs.append({"titulo": "🟡 Curtosis normal",
-                     "detalle": f"Curtosis exceso = {k:.2f}. Sin evidencia de colas pesadas.",
-                     "tipo": "info"})
+        msgs.append({
+            "titulo": "🟢 Los cambios extremos son poco frecuentes",
+            "detalle": "El comportamiento del activo es bastante predecible. Sin sorpresas excesivas.",
+            "tipo": "success",
+        })
 
-    # Asimetría
+    # Dirección de los cambios (asimetría)
     if s < -0.3:
-        msgs.append({"titulo": "🔴 Asimetría negativa",
-                     "detalle": f"Skewness = {s:.3f}. Más caídas fuertes que subidas. Riesgo de pérdida elevado.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": "🔴 Las caídas tienden a ser más bruscas que las subidas",
+            "detalle": ("Cuando baja, baja fuerte. Cuando sube, sube con más calma. "
+                        "Eso aumenta el riesgo de pérdida rápida."),
+            "tipo": "error",
+        })
     elif s > 0.3:
-        msgs.append({"titulo": "🟢 Asimetría positiva",
-                     "detalle": f"Skewness = {s:.3f}. Más subidas fuertes que caídas. Favorable.",
-                     "tipo": "success"})
+        msgs.append({
+            "titulo": "🟢 Las subidas tienden a ser más fuertes que las caídas",
+            "detalle": ("Cuando sube, sube fuerte. Las caídas son más suaves. "
+                        "Un perfil favorable para el inversor."),
+            "tipo": "success",
+        })
     else:
-        msgs.append({"titulo": "🟡 Asimetría aproximadamente simétrica",
-                     "detalle": f"Skewness = {s:.3f}. Distribución relativamente balanceada.",
-                     "tipo": "info"})
+        msgs.append({
+            "titulo": "🟡 Las subidas y caídas son bastante equilibradas",
+            "detalle": "El activo no tiene una tendencia marcada ni a subir ni a caer de golpe.",
+            "tipo": "info",
+        })
 
-    # Clustering de volatilidad
+    # Rachas de riesgo
     if hechos_d["clustering"]:
-        msgs.append({"titulo": "🟠 Agrupamiento de volatilidad (Clustering)",
-                     "detalle": f"Autocorrelación de |r_t| = {hechos_d['ac_lag1']:.3f}. Periodos de alta volatilidad tienden a persistir.",
-                     "tipo": "warning"})
+        msgs.append({
+            "titulo": "🟠 Cuando hay movimientos fuertes, suelen venir varios seguidos",
+            "detalle": ("Si el activo empieza a moverse mucho, ese periodo de agitación "
+                        "tiende a continuar por varios días."),
+            "tipo": "warning",
+        })
 
-    # Efecto apalancamiento
+    # Caídas generan más agitación
     if hechos_d["apalancamiento"]:
-        msgs.append({"titulo": "🟠 Efecto apalancamiento",
-                     "detalle": f"Corr(r_t, |r_{{t+1}}|) = {hechos_d['lev_corr']:.3f}. Las caídas generan mayor volatilidad futura que las subidas.",
-                     "tipo": "warning"})
+        msgs.append({
+            "titulo": "🟠 Las caídas generan más nerviosismo que las subidas",
+            "detalle": ("Después de una caída, el activo tiende a volverse más inestable. "
+                        "Esto es normal en la mayoría de activos del mercado."),
+            "tipo": "warning",
+        })
 
     return msgs
 
@@ -506,119 +543,131 @@ def contenido_rendimientos():
         st.info("Presiona **Calcular** para iniciar el análisis.")
         return
 
-    r      = datos["r"]
-    s      = datos["stats"]
-    n_d    = datos["norm"]
-    h_d    = datos["hechos"]
+    r   = datos["r"]
+    s   = datos["stats"]
+    n_d = datos["norm"]
+    h_d = datos["hechos"]
 
-    # ── Fórmulas ──────────────────────────────────────────────
-    with st.expander("Fórmulas utilizadas", expanded=False):
-        col_f1, col_f2 = st.columns(2)
-        with col_f1:
-            st.latex(r"r_t = \ln\!\left(\frac{P_t}{P_{t-1}}\right)")
-            st.caption("Rendimiento logarítmico")
-            st.latex(r"\mu = \frac{1}{n}\sum_{t=1}^{n} r_t")
-            st.caption("Media")
-        with col_f2:
-            st.latex(r"\sigma = \sqrt{\frac{1}{n}\sum_{t=1}^{n}(r_t - \mu)^2}")
-            st.caption("Desviación estándar")
-            st.latex(r"JB = \frac{n}{6}\!\left(S^2 + \frac{(K-3)^2}{4}\right)")
-            st.caption("Jarque-Bera")
-
-    # ── Métricas generales ────────────────────────────────────
+    # ── Métricas simples ──────────────────────────────────────
     st.markdown("---")
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("Observaciones",  f"{s['n']:,}")
-    c2.metric("Media diaria",   f"{s['media']:+.4%}")
-    c3.metric("Vol. diaria",    f"{s['std']:.4%}")
-    c4.metric("Vol. anual",     f"{s['sigma_anual']:.2%}")
-    c5.metric("Sharpe anual",   f"{s['sharpe']:.3f}")
-    c6.metric("Ret. anual",     f"{s['mu_anual']:+.2%}")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Cambio promedio diario", f"{s['media']:+.2%}")
+    c2.metric("Riesgo anual estimado",  f"{s['sigma_anual']:.1%}")
+    c3.metric("Mejor día",              f"{s['max']:+.2%}")
+    c4.metric("Peor día",               f"{s['min']:+.2%}")
 
-    c7, c8, c9, c10, c11, c12 = st.columns(6)
-    c7.metric("Asimetría",    f"{s['asimetria']:+.4f}")
-    c8.metric("Curtosis exc.", f"{s['curtosis']:+.4f}")
-    c9.metric("Mín.",         f"{s['min']:+.4%}")
-    c10.metric("Máx.",        f"{s['max']:+.4%}")
-    c11.metric("VaR (5%)",    f"{s['p5']:+.4%}")
-    c12.metric("CVaR (5%)",   f"{float(r[r <= s['p5']].mean()):+.4%}")
+    st.markdown("---")
 
-    # ── Gráfico: Serie de rendimientos ────────────────────────
-    st.plotly_chart(fig_serie_rendimientos(r, ticker_input),
-                    use_container_width=True)
+    # ── Generar figuras ───────────────────────────────────────
+    _fig_serie = fig_serie_rendimientos(r, ticker_input)
+    _fig_hist  = fig_histograma(r, ticker_input)
+    _fig_box   = fig_boxplot(r, ticker_input)
+    interps    = interpretar(s, n_d, h_d)
 
-    # ── Histograma + Q-Q plot ─────────────────────────────────
-    col_h, col_q = st.columns(2)
+    # ── Gráfico 1: Línea de retornos ──────────────────────────
+    st.markdown("##### ¿Es estable o muy volátil?")
+    st.caption("Si la línea está siempre cerca del centro, el activo es estable. Si sube y baja mucho, es volátil.")
+    st.plotly_chart(_fig_serie, use_container_width=True)
+
+    # ── Gráfico 2: Histograma simple ──────────────────────────
+    st.markdown("##### ¿Hay muchos cambios extremos?")
+    st.caption("Si hay muchas barras lejos del centro, el activo tiene cambios bruscos frecuentes.")
+    col_h, col_b = st.columns(2)
     with col_h:
-        st.plotly_chart(fig_histograma(r, ticker_input),
-                        use_container_width=True)
-    with col_q:
-        st.plotly_chart(fig_qqplot(r), use_container_width=True)
+        st.plotly_chart(_fig_hist, use_container_width=True)
 
-    # ── Boxplot ───────────────────────────────────────────────
-    col_b, col_v = st.columns(2)
+    # ── Gráfico 3: Boxplot ────────────────────────────────────
     with col_b:
-        st.plotly_chart(fig_boxplot(r, ticker_input),
-                        use_container_width=True)
-    with col_v:
-        st.plotly_chart(fig_volatilidad_clustering(r, h_d["vol_roll"], ticker_input),
-                        use_container_width=True)
+        st.markdown("##### ¿Hay valores raros?")
+        st.caption("Los puntos fuera de la caja son días con cambios inusuales.")
+        st.plotly_chart(_fig_box, use_container_width=True)
 
-    # ── Pruebas de normalidad ─────────────────────────────────
-    st.markdown("---")
-    st.markdown("#### Pruebas de Normalidad")
-    nt1, nt2 = st.columns(2)
-    with nt1:
+    # ── Volatilidad en el tiempo (expander) ───────────────────
+    with st.expander("Ver: ¿En qué momentos fue más agitado?", expanded=False):
+        st.caption("La línea muestra cuándo el activo tuvo más cambios fuertes.")
+        st.plotly_chart(
+            fig_volatilidad_clustering(r, h_d["vol_roll"], ticker_input),
+            use_container_width=True,
+        )
+
+    # ── Q-Q Plot (expander técnico) ───────────────────────────
+    with st.expander("Ver análisis técnico avanzado", expanded=False):
+        st.plotly_chart(fig_qqplot(r), use_container_width=True)
         jb_ok = n_d["jb_normal"]
-        st.metric("Jarque-Bera p-value",
-                  f"{n_d['jb_p']:.6f}",
-                  delta="Normal" if jb_ok else "No normal",
-                  delta_color="normal" if jb_ok else "inverse")
-        st.caption(f"Estadístico JB = {n_d['jb_stat']:,.2f}")
-    with nt2:
-        sw_ok = n_d["sw_normal"]
-        st.metric("Shapiro-Wilk p-value",
-                  f"{n_d['sw_p']:.6f}",
-                  delta="Normal" if sw_ok else "No normal",
-                  delta_color="normal" if sw_ok else "inverse")
-        st.caption(f"Estadístico W = {n_d['sw_stat']:.6f}")
+        if jb_ok:
+            st.success(f"Los cambios del activo son bastante predecibles (p={n_d['jb_p']:.4f}).")
+        else:
+            st.error(f"Los cambios extremos ocurren más de lo normal (p={n_d['jb_p']:.4f}). El riesgo real puede ser mayor al calculado.")
 
-    if not n_d["jb_normal"] and not n_d["sw_normal"]:
-        st.error("Ambas pruebas rechazan la normalidad. Los modelos basados en distribución normal **subestimarán el riesgo** real.")
-    elif not n_d["jb_normal"] or not n_d["sw_normal"]:
-        st.warning("Una prueba rechaza la normalidad. Usar con precaución modelos paramétricos.")
-    else:
-        st.success("Ambas pruebas son compatibles con normalidad.")
-
-    # ── Hechos estilizados ────────────────────────────────────
-    st.markdown("#### Hechos Estilizados")
-    he1, he2, he3 = st.columns(3)
-    with he1:
-        ico = "🔴" if h_d["colas_pesadas"] else "🟢"
-        st.metric("Colas pesadas",
-                  "Sí" if h_d["colas_pesadas"] else "No",
-                  delta=f"Curtosis exceso = {h_d['curtosis_exceso']:.2f}")
-        st.caption(f"{ico} Curtosis exceso > 0 → más eventos extremos que la normal.")
-    with he2:
-        ico = "🟠" if h_d["clustering"] else "🟢"
-        st.metric("Clustering volatilidad",
-                  "Detectado" if h_d["clustering"] else "No detectado",
-                  delta=f"AC lag-1 = {h_d['ac_lag1']:.3f}")
-        st.caption(f"{ico} Autocorrelación de |r_t| > 0.10 → volatilidad persistente.")
-    with he3:
-        ico = "🟠" if h_d["apalancamiento"] else "🟢"
-        st.metric("Efecto apalancamiento",
-                  "Detectado" if h_d["apalancamiento"] else "No detectado",
-                  delta=f"Corr = {h_d['lev_corr']:.3f}")
-        st.caption(f"{ico} Corr negativa → caídas generan más volatilidad futura.")
-
-    # ── Interpretación automática ─────────────────────────────
+    # ── Interpretación humana ─────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Interpretación Automática")
-    interps = interpretar(s, n_d, h_d)
+    st.markdown("#### ¿Qué nos dicen los datos?")
     col_a, col_b = st.columns(2)
     for i, m in enumerate(interps):
         col = col_a if i % 2 == 0 else col_b
         fn  = {"success": col.success, "error": col.error,
                "warning": col.warning, "info": col.info}[m["tipo"]]
         fn(f"**{m['titulo']}**  \n{m['detalle']}")
+
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    _metricas = [
+        {"label": "Cambio promedio diario", "valor": f"{s['media']:+.3%}"},
+        {"label": "Riesgo anual estimado",  "valor": f"{s['sigma_anual']:.1%}"},
+        {"label": "Retorno anual estimado", "valor": f"{s['mu_anual']:+.1%}"},
+        {"label": "Sharpe ratio",           "valor": f"{s['sharpe']:.2f}"},
+        {"label": "Mejor día",              "valor": f"{s['max']:+.2%}",
+         "delta_tipo": "pos"},
+        {"label": "Peor día",               "valor": f"{s['min']:+.2%}",
+         "delta_tipo": "neg"},
+        {"label": "VaR 5%",                 "valor": f"{s['p5']:.2%}"},
+        {"label": "Observaciones",          "valor": str(s["n"])},
+    ]
+    _df_stats = pd.DataFrame([{
+        "Estadístico":  k,
+        "Valor":        f"{v:.6f}" if isinstance(v, float) else str(v)
+    } for k, v in s.items()])
+    _df_norm = pd.DataFrame([{
+        "Prueba":       "Jarque-Bera",
+        "p-value":      f"{n_d['jb_p']:.6f}",
+        "Normal":       str(n_d["jb_normal"]),
+    }, {
+        "Prueba":       "Shapiro-Wilk",
+        "p-value":      f"{n_d['sw_p']:.6f}",
+        "Normal":       str(n_d["sw_normal"]),
+    }])
+
+    html_report = generar_html(
+        modulo="Módulo 2 — Rendimientos y Estadística",
+        ticker=ticker_input,
+        periodo=PERIODOS[periodo_sel],
+        metricas=_metricas,
+        secciones=[
+            {"titulo": "¿Es estable o muy volátil?",
+             "caption": "Si la línea está cerca del centro, el activo es estable.",
+             "fig": _fig_serie},
+            {"titulo": "¿Hay muchos cambios extremos?",
+             "caption": "Las barras lejos del centro son días con cambios bruscos.",
+             "fig": _fig_hist},
+            {"titulo": "Dispersión y Outliers",
+             "caption": "Los puntos fuera de la caja son días con movimientos inusuales.",
+             "fig": _fig_box},
+        ],
+        interpretaciones=interps,
+        tablas=[
+            {"titulo": "Estadísticas descriptivas", "df": _df_stats},
+            {"titulo": "Pruebas de normalidad",     "df": _df_norm},
+        ],
+    )
+    excel_bytes = generar_excel(
+        modulo="Módulo 2 — Rendimientos y Estadística",
+        ticker=ticker_input,
+        metricas=_metricas,
+        tablas=[
+            {"titulo": "Estadísticas", "df": _df_stats},
+            {"titulo": "Normalidad",   "df": _df_norm},
+        ],
+        interpretaciones=interps,
+    )
+    seccion_descarga(html_report, excel_bytes, ticker_input, "M2_Rendimientos")

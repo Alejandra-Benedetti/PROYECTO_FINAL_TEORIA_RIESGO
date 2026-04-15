@@ -556,7 +556,123 @@ def contenido_macro():
         (col_i1 if i % 2 == 0 else col_i2).markdown(f"{ico} {msg}")
 
     # ═══════════════════════════════════════════════════════
-    # 6. FÓRMULAS
+    # 6. DESCARGA
+    # ═══════════════════════════════════════════════════════
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    _fig_b100 = _fig_base100(r_p_al, r_b_al)
+    _fig_dd   = _fig_drawdown(r_p_al, r_b_al)
+
+    _metricas_dl = [
+        {"label": "Alpha de Jensen",      "valor": f"{m['alpha_j']:+.2%}",
+         "delta_tipo": "pos" if m["alpha_j"] > 0 else "neg"},
+        {"label": "Tracking Error",       "valor": f"{m['tracking_error']:.2%}"},
+        {"label": "Information Ratio",    "valor": f"{m['ir']:.2f}"},
+        {"label": "Beta sistemático",     "valor": f"{m['beta']:.3f}"},
+        {"label": "Retorno anual portaf.","valor": f"{m['ret_anual_p']:+.2%}"},
+        {"label": "Retorno anual benchm.","valor": f"{m['ret_anual_b']:+.2%}"},
+        {"label": "Sharpe portafolio",    "valor": f"{m['sharpe_p']:.3f}"},
+        {"label": "Max Drawdown portaf.", "valor": f"{m['mdd_p']:.2%}"},
+    ]
+    _interps_dl = [
+        {"titulo": ico + " " + msg.replace("**", ""), "detalle": "", "tipo": "success" if "✅" in ico else "info"}
+        for ico, msg in interp
+    ]
+
+    # Macro snapshot table
+    _df_macro = pd.DataFrame([
+        {"Variable": d["label"], "Valor": _fmt_macro_val(d),
+         "Cambio hoy": f"{d['cambio']*100:+.2f}%"}
+        for d in macro.values()
+    ]) if macro else pd.DataFrame()
+
+    # Per-ticker: reporte individual para cada activo del portafolio
+    _per_ticker_m8 = {}
+    for tk in sel_activos:
+        if tk not in datos.columns:
+            continue
+        r_tk = _log_ret(datos[tk])
+        al_tk = pd.concat([r_tk, r_b_al], axis=1).dropna()
+        if len(al_tk) < 30:
+            continue
+        r_tk_al = al_tk.iloc[:, 0]
+        r_b_tk  = al_tk.iloc[:, 1]
+        cum_tk  = (1 + r_tk_al).cumprod() * 100
+        cum_b   = (1 + r_b_tk).cumprod() * 100
+        _fig_tk_b100 = go.Figure()
+        _fig_tk_b100.add_trace(go.Scatter(x=cum_tk.index, y=cum_tk.values,
+                                          name=tk, line=dict(color="#4fc3f7", width=2.5)))
+        _fig_tk_b100.add_trace(go.Scatter(x=cum_b.index, y=cum_b.values,
+                                          name="S&P 500", line=dict(color="#ffd54f", width=2, dash="dash")))
+        _fig_tk_b100.add_hline(y=100, line_dash="dot", line_color="rgba(255,255,255,0.25)")
+        _fig_tk_b100.update_layout(**_DARK, title=f"{tk} vs S&P 500 — Base 100", height=380)
+
+        m_tk = _calcular_metricas(r_tk_al, r_b_tk, rf_anual)
+        _met_tk = [
+            {"label": "Retorno anual",   "valor": f"{m_tk['ret_anual_p']:+.2%}"},
+            {"label": "Riesgo anual",    "valor": f"{m_tk['vol_p']:.2%}"},
+            {"label": "Sharpe",          "valor": f"{m_tk['sharpe_p']:.3f}"},
+            {"label": "Beta vs S&P500",  "valor": f"{m_tk['beta']:.3f}"},
+            {"label": "Alpha Jensen",    "valor": f"{m_tk['alpha_j']:+.2%}"},
+            {"label": "Max Drawdown",    "valor": f"{m_tk['mdd_p']:.2%}"},
+        ]
+        _html_tk = generar_html(
+            modulo=f"Módulo 8 — Macro | {tk}",
+            ticker=tk,
+            periodo=periodo,
+            metricas=_met_tk,
+            secciones=[{"titulo": f"{tk} vs S&P 500 (Base 100)",
+                         "caption": "Evolución del precio desde el inicio del periodo.",
+                         "fig": _fig_tk_b100}],
+            interpretaciones=[],
+            tablas=[{"titulo": "Variables macroeconómicas", "df": _df_macro}] if not _df_macro.empty else [],
+        )
+        _excel_tk = generar_excel(
+            modulo=f"Módulo 8 — Macro | {tk}",
+            ticker=tk,
+            metricas=_met_tk,
+            tablas=[{"titulo": "Macro snapshot", "df": _df_macro}] if not _df_macro.empty else [],
+            interpretaciones=[],
+        )
+        _per_ticker_m8[tk] = {"html": _html_tk, "excel": _excel_tk}
+
+    html_report = generar_html(
+        modulo="Módulo 8 — Macro y Benchmark",
+        ticker=", ".join(sel_activos),
+        periodo=periodo,
+        metricas=_metricas_dl,
+        secciones=[
+            {"titulo": "Rendimiento Acumulado vs S&P 500 (Base 100)",
+             "caption": "Portafolio igual-ponderado vs benchmark.",
+             "fig": _fig_b100},
+            {"titulo": "Drawdown (%)",
+             "caption": "Caída máxima desde el pico acumulado.",
+             "fig": _fig_dd},
+        ],
+        interpretaciones=_interps_dl,
+        tablas=[
+            {"titulo": "Comparativa Portafolio vs Benchmark", "df": tabla},
+            {"titulo": "Variables macroeconómicas", "df": _df_macro},
+        ],
+    )
+    excel_bytes = generar_excel(
+        modulo="Módulo 8 — Macro y Benchmark",
+        ticker=", ".join(sel_activos),
+        metricas=_metricas_dl,
+        tablas=[
+            {"titulo": "Desempeno portafolio", "df": tabla},
+            {"titulo": "Macro snapshot",       "df": _df_macro},
+        ],
+        interpretaciones=_interps_dl,
+    )
+    seccion_descarga(
+        html_report, excel_bytes,
+        "_".join(sel_activos[:4]), "M8_Macro",
+        per_ticker=_per_ticker_m8 if _per_ticker_m8 else None,
+    )
+
+    # ═══════════════════════════════════════════════════════
+    # 7. FÓRMULAS
     # ═══════════════════════════════════════════════════════
     with st.expander("Fórmulas y Metodología", expanded=False):
         st.markdown(r"""

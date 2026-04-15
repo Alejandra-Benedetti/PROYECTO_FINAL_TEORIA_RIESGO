@@ -317,6 +317,39 @@ def fig_frontera(sim: dict, opt: dict) -> go.Figure:
     return fig
 
 
+def fig_pesos(pesos: np.ndarray, tickers: list[str], titulo: str) -> go.Figure:
+    """Gráfico de barras claro de pesos. Pregunta: ¿En qué estoy invirtiendo?"""
+    colores_base = ["#2196F3", "#26a69a", "#FF9800", "#E91E63",
+                    "#9C27B0", "#00BCD4", "#FFEB3B", "#4CAF50"]
+    tks    = []
+    ws     = []
+    colors = []
+    for i, (tk, w) in enumerate(zip(tickers, pesos)):
+        tks.append(tk)
+        ws.append(w * 100)
+        colors.append(colores_base[i % len(colores_base)])
+
+    fig = go.Figure(go.Bar(
+        x=tks,
+        y=ws,
+        marker_color=colors,
+        opacity=0.88,
+        text=[f"{w:.1f}%" for w in ws],
+        textposition="outside",
+        textfont=dict(size=14, color="#e0e0e0"),
+    ))
+    fig.update_layout(
+        title=dict(text=titulo, font=dict(size=15)),
+        xaxis_title="Activo",
+        yaxis_title="Porcentaje del portafolio (%)",
+        yaxis=dict(range=[0, max(ws) * 1.2]),
+        showlegend=False,
+        height=360,
+        **_DARK,
+    )
+    return fig
+
+
 def fig_composicion(opt: dict, tickers: list[str]) -> go.Figure:
     """Barras de composición para MVP y MaxSR lado a lado."""
     fig = make_subplots(
@@ -365,59 +398,75 @@ def fig_torta(pesos: np.ndarray, tickers: list[str],
 
 def interpretar(sim: dict, opt: dict,
                 rendimientos: pd.DataFrame) -> list[dict]:
-    """Señales interpretativas sobre el portafolio."""
+    """Señales interpretativas en lenguaje humano sobre el portafolio."""
     msgs = []
     mvp  = opt["mvp"]
     ms   = opt["maxsr"]
     corr = rendimientos.corr()
     n    = len(sim["tickers"])
 
-    # Diversificación (correlación media)
+    # ¿Qué tan bien distribuido está?
     triu = corr.values[np.triu_indices(n, k=1)]
     corr_media = float(triu.mean())
-
     if corr_media < 0.3:
-        msgs.append({"titulo": f"🟢 Alta diversificación (ρ media = {corr_media:.3f})",
-                     "detalle": "Los activos tienen baja correlación entre sí. El portafolio se beneficia enormemente de la diversificación.",
-                     "tipo": "success"})
+        msgs.append({
+            "titulo": "🟢 Los activos se complementan bien entre sí",
+            "detalle": ("Cuando uno baja, los otros no necesariamente bajan también. "
+                        "Eso reduce el riesgo total del portafolio."),
+            "tipo": "success",
+        })
     elif corr_media < 0.6:
-        msgs.append({"titulo": f"🟡 Diversificación moderada (ρ media = {corr_media:.3f})",
-                     "detalle": "Correlaciones medias. Existe reducción de riesgo pero limitada.",
-                     "tipo": "info"})
+        msgs.append({
+            "titulo": "🟡 Los activos están relacionados moderadamente",
+            "detalle": "Hay algo de diversificación, pero los activos tienden a moverse en la misma dirección.",
+            "tipo": "info",
+        })
     else:
-        msgs.append({"titulo": f"🔴 Baja diversificación (ρ media = {corr_media:.3f})",
-                     "detalle": "Alta correlación entre activos. La diversificación es escasa.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": "🔴 Los activos se mueven muy juntos",
+            "detalle": ("Cuando uno cae, los demás también suelen caer. "
+                        "Poca protección real por diversificación."),
+            "tipo": "error",
+        })
 
-    # Reducción de riesgo vs assets individuales
-    vols_ind = (rendimientos.std() * np.sqrt(252)).values
-    vol_media_ind = float(vols_ind.mean())
-    reduccion = (vol_media_ind - mvp["vol"]) / vol_media_ind
+    # Cuánto riesgo ahorro combinando activos
+    vols_ind  = (rendimientos.std() * np.sqrt(252)).values
+    vol_prom  = float(vols_ind.mean())
+    reduccion = (vol_prom - mvp["vol"]) / vol_prom
+    if reduccion > 0.05:
+        msgs.append({
+            "titulo": f"🟢 Combinando activos reduces el riesgo un {reduccion:.0%}",
+            "detalle": (f"Cada activo por separado tiene en promedio un riesgo de {vol_prom:.1%}. "
+                        f"El portafolio óptimo lo reduce a {mvp['vol']:.1%}."),
+            "tipo": "success",
+        })
 
-    msgs.append({"titulo": f"📉 Reducción de riesgo: {reduccion:.1%}",
-                 "detalle": (f"El MVP reduce la volatilidad de {vol_media_ind:.2%} (promedio individual) "
-                             f"a {mvp['vol']:.2%}."),
-                 "tipo": "success" if reduccion > 0.1 else "info"})
+    # Mejor opción: más retorno por el mismo riesgo
+    msgs.append({
+        "titulo": f"⭐ El mejor portafolio da {ms['retorno']:+.1%}/año con riesgo de {ms['vol']:.1%}",
+        "detalle": ("Esta combinación es la que da el mayor retorno por cada unidad de riesgo asumido. "
+                    "Es el portafolio recomendado para maximizar ganancias ajustadas por riesgo."),
+        "tipo": "success",
+    })
 
-    # MVP vs MaxSR
-    msgs.append({"titulo": f"⭐ Max Sharpe: {ms['sharpe']:.4f}",
-                 "detalle": (f"Retorno {ms['retorno']:+.2%} con volatilidad {ms['vol']:.2%}. "
-                             f"Mejor relación riesgo-retorno del universo analizado."),
-                 "tipo": "success"})
+    # Opción conservadora: mínimo riesgo
+    msgs.append({
+        "titulo": f"🔵 El portafolio más conservador tiene un riesgo de {mvp['vol']:.1%}",
+        "detalle": (f"Retorno esperado de {mvp['retorno']:+.1%}/año. "
+                    "Para inversores que prefieren la estabilidad sobre el retorno."),
+        "tipo": "info",
+    })
 
-    msgs.append({"titulo": f"🔵 Mín. Varianza: σ = {mvp['vol']:.2%}",
-                 "detalle": (f"Retorno {mvp['retorno']:+.2%}. Portafolio de menor riesgo posible "
-                             "sin ventas en corto."),
-                 "tipo": "info"})
-
-    # Activo dominante en MaxSR
-    tk_dom  = sim["tickers"][np.argmax(ms["pesos"])]
-    w_dom   = float(np.max(ms["pesos"]))
+    # Concentración
+    tk_dom = sim["tickers"][np.argmax(ms["pesos"])]
+    w_dom  = float(np.max(ms["pesos"]))
     if w_dom > 0.5:
-        msgs.append({"titulo": f"⚠️ Concentración en {tk_dom} ({w_dom:.1%})",
-                     "detalle": "El portafolio óptimo está muy concentrado en un activo. "
-                                "Considera imponer límites máximos por activo.",
-                     "tipo": "warning"})
+        msgs.append({
+            "titulo": f"⚠️ El portafolio óptimo pone más del {w_dom:.0%} en {tk_dom}",
+            "detalle": ("Mucha concentración en un solo activo. Si ese activo cae fuerte, "
+                        "el portafolio entero se ve afectado. Considera diversificar más."),
+            "tipo": "warning",
+        })
 
     return msgs
 
@@ -499,114 +548,140 @@ def contenido_markowitz():
     tickers_ok = datos["tickers_ok"]
     rf         = sim["rf"]
 
-    st.info(f"**Rf = {rf:.4%}** (^IRX)  |  {len(tickers_ok)} activos  |  {n_sims:,} simulaciones")
-
-    # ── Fórmulas ──────────────────────────────────────────────
-    with st.expander("Fórmulas de Markowitz", expanded=False):
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown("**Retorno del portafolio**")
-            st.latex(r"E(R_p) = \sum_i w_i \cdot E(R_i)")
-        with c2:
-            st.markdown("**Varianza del portafolio**")
-            st.latex(r"\sigma_p^2 = \mathbf{w}^\top \Sigma \mathbf{w}")
-        with c3:
-            st.markdown("**Sharpe Ratio**")
-            st.latex(r"S = \frac{E(R_p) - R_f}{\sigma_p}")
-
-    # ── Heatmap de correlación ────────────────────────────────
-    st.markdown("---")
-    st.markdown("#### Matriz de Correlaciones")
-    corr = rend.corr()
-    triu = corr.values[np.triu_indices(len(tickers_ok), k=1)]
-    st.info(f"Correlación media entre activos: **{triu.mean():.3f}** "
-            f"(rango: {triu.min():.3f} – {triu.max():.3f})")
-    st.plotly_chart(fig_heatmap(rend), use_container_width=True)
-
-    # ── Frontera eficiente ────────────────────────────────────
-    st.markdown("#### Frontera Eficiente")
-    st.plotly_chart(fig_frontera(sim, opt), use_container_width=True)
-
-    # ── Portafolios óptimos ───────────────────────────────────
-    st.markdown("---")
-    st.markdown("#### Portafolios Óptimos")
     mvp = opt["mvp"]
     ms  = opt["maxsr"]
 
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("MVP — Volatilidad",  f"{mvp['vol']:.2%}")
-    c2.metric("MVP — Retorno",      f"{mvp['retorno']:+.2%}")
-    c3.metric("MVP — Sharpe",       f"{mvp['sharpe']:.4f}")
-    c4.metric("MaxSR — Volatilidad",f"{ms['vol']:.2%}")
-    c5.metric("MaxSR — Retorno",    f"{ms['retorno']:+.2%}")
-    c6.metric("MaxSR — Sharpe",     f"{ms['sharpe']:.4f}")
-
-    # Tortas de composición
-    col_mvp, col_ms = st.columns(2)
-    with col_mvp:
-        st.plotly_chart(fig_torta(mvp["pesos"], tickers_ok,
-                                  "Mínima Varianza (MVP)"),
-                        use_container_width=True)
-    with col_ms:
-        st.plotly_chart(fig_torta(ms["pesos"], tickers_ok,
-                                  "Máximo Sharpe (MaxSR)"),
-                        use_container_width=True)
-
-    # Tablas de pesos
-    st.markdown("#### Composición Detallada")
-    col_t1, col_t2 = st.columns(2)
-    with col_t1:
-        st.markdown("**MVP — Mínima Varianza**")
-        df_mvp = pd.DataFrame({
-            "Activo": tickers_ok,
-            "Peso (%)": [f"{w:.2%}" for w in mvp["pesos"]],
-        })
-        st.dataframe(df_mvp, use_container_width=True, hide_index=True)
-    with col_t2:
-        st.markdown("**MaxSR — Máximo Sharpe**")
-        df_ms = pd.DataFrame({
-            "Activo": tickers_ok,
-            "Peso (%)": [f"{w:.2%}" for w in ms["pesos"]],
-        })
-        st.dataframe(df_ms, use_container_width=True, hide_index=True)
-
-    # ── Portafolio por rendimiento objetivo (Nivel 5.0) ───────
+    # ── Métricas simples ──────────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Portafolio por Rendimiento Objetivo")
-    r_min = float(np.percentile(rend.mean() * 252, 20))
-    r_max = float(np.percentile(rend.mean() * 252, 80))
-    ret_obj = st.slider(
-        "Rendimiento anual objetivo:",
-        min_value=round(r_min, 3),
-        max_value=round(r_max, 3),
-        value=round((r_min + r_max) / 2, 3),
-        step=0.005,
-        format="%.1f%%",
-        key="m6_ret_obj",
-    )
-    if st.button("Calcular portafolio para ese retorno", key="m6_btn_obj"):
-        with st.spinner("Optimizando..."):
-            res_obj = portafolio_objetivo(sim, ret_obj)
-        if res_obj is None:
-            st.warning("No se puede alcanzar ese rendimiento con los activos seleccionados sin ventas en corto.")
-        else:
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Volatilidad", f"{res_obj['vol']:.2%}")
-            c2.metric("Retorno",     f"{res_obj['retorno']:+.2%}")
-            c3.metric("Sharpe",      f"{res_obj['sharpe']:.4f}")
-            df_obj = pd.DataFrame({
-                "Activo": tickers_ok,
-                "Peso (%)": [f"{w:.2%}" for w in res_obj["pesos"]],
-            })
-            st.dataframe(df_obj, use_container_width=True, hide_index=True)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Mejor portafolio — Retorno/año",  f"{ms['retorno']:+.1%}")
+    c2.metric("Mejor portafolio — Riesgo/año",   f"{ms['vol']:.1%}")
+    c3.metric("Portafolio conservador — Retorno",f"{mvp['retorno']:+.1%}")
+    c4.metric("Portafolio conservador — Riesgo", f"{mvp['vol']:.1%}")
 
-    # ── Interpretación ────────────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Interpretación Automática")
-    msgs = interpretar(sim, opt, rend)
+
+    # ── Generar figuras ───────────────────────────────────────
+    _fig_pesos_ms  = fig_pesos(ms["pesos"], tickers_ok,
+                               "Distribución del portafolio recomendado (Máximo Sharpe)")
+    _fig_pesos_mvp = fig_pesos(mvp["pesos"], tickers_ok,
+                               "Distribución del portafolio conservador (Mínima Varianza)")
+    _fig_frontera  = fig_frontera(sim, opt)
+    msgs           = interpretar(sim, opt, rend)
+
+    # ── Gráfico 1 (NUEVO): ¿En qué estoy invirtiendo? ────────
+    st.markdown("##### ¿En qué estoy invirtiendo? (Portafolio recomendado)")
+    st.caption("Este es el portafolio con mejor relación entre ganancia y riesgo. "
+               "Cada barra muestra qué porcentaje va a cada activo.")
+    st.plotly_chart(_fig_pesos_ms, use_container_width=True)
+
+    # Comparación con el conservador
+    st.caption("Comparación: portafolio conservador (mínimo riesgo)")
+    st.plotly_chart(_fig_pesos_mvp, use_container_width=True)
+
+    # ── Gráfico 2: Frontera eficiente ─────────────────────────
+    st.markdown("##### ¿Cómo se comparan todos los portafolios posibles?")
+    st.caption("Cada punto es un portafolio. Los puntos más arriba a la izquierda son los mejores "
+               "(más retorno, menos riesgo). Las estrellas son los portafolios óptimos.")
+    st.plotly_chart(_fig_frontera, use_container_width=True)
+
+    # ── Correlaciones (expander) ──────────────────────────────
+    with st.expander("Ver: ¿Cómo se relacionan los activos entre sí?", expanded=False):
+        corr = rend.corr()
+        triu = corr.values[np.triu_indices(len(tickers_ok), k=1)]
+        st.caption(f"Relación promedio entre activos: {triu.mean():.2f}  "
+                   f"(0 = independientes, 1 = se mueven igual, -1 = opuestos)")
+        st.plotly_chart(fig_heatmap(rend), use_container_width=True)
+
+    # ── Portafolio por objetivo (expander) ────────────────────
+    with st.expander("Calcular portafolio para un retorno específico", expanded=False):
+        r_min = float(np.percentile(rend.mean() * 252, 20))
+        r_max = float(np.percentile(rend.mean() * 252, 80))
+        ret_obj = st.slider(
+            "Retorno anual que quiero lograr:",
+            min_value=round(r_min, 3), max_value=round(r_max, 3),
+            value=round((r_min + r_max) / 2, 3),
+            step=0.005, format="%.1f%%", key="m6_ret_obj",
+        )
+        if st.button("Calcular", key="m6_btn_obj"):
+            with st.spinner("Calculando..."):
+                res_obj = portafolio_objetivo(sim, ret_obj)
+            if res_obj is None:
+                st.warning("No se puede alcanzar ese retorno con los activos seleccionados.")
+            else:
+                st.plotly_chart(
+                    fig_pesos(res_obj["pesos"], tickers_ok,
+                              f"Portafolio para {ret_obj:.1%}/año"),
+                    use_container_width=True,
+                )
+                c1, c2 = st.columns(2)
+                c1.metric("Riesgo estimado",   f"{res_obj['vol']:.1%}")
+                c2.metric("Retorno estimado",  f"{res_obj['retorno']:+.1%}")
+
+    # ── Interpretación humana ─────────────────────────────────
+    st.markdown("---")
+    st.markdown("#### ¿Qué nos dice el análisis?")
     col_a, col_b = st.columns(2)
     for i, m in enumerate(msgs):
         col = col_a if i % 2 == 0 else col_b
         fn  = {"success": col.success, "error": col.error,
                "warning": col.warning, "info": col.info}[m["tipo"]]
         fn(f"**{m['titulo']}**  \n{m['detalle']}")
+
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    _metricas = [
+        {"label": "Activos",                      "valor": ", ".join(tickers_ok)},
+        {"label": "MaxSharpe — Retorno/año",      "valor": f"{ms['retorno']:+.1%}"},
+        {"label": "MaxSharpe — Riesgo/año",       "valor": f"{ms['vol']:.1%}"},
+        {"label": "MaxSharpe — Sharpe",           "valor": f"{ms['sharpe']:.3f}"},
+        {"label": "Conservador — Retorno/año",    "valor": f"{mvp['retorno']:+.1%}"},
+        {"label": "Conservador — Riesgo/año",     "valor": f"{mvp['vol']:.1%}"},
+        {"label": "Conservador — Sharpe",         "valor": f"{mvp['sharpe']:.3f}"},
+    ]
+
+    # Tabla de pesos
+    _df_pesos = pd.DataFrame({
+        "Activo":                  tickers_ok,
+        "Peso MaxSharpe (%)":      [f"{w:.1%}" for w in ms["pesos"]],
+        "Peso Conservador (%)":    [f"{w:.1%}" for w in mvp["pesos"]],
+    })
+
+    # Tabla de correlaciones
+    _df_corr = rend.corr().round(4).reset_index()
+    _df_corr.columns = [str(c) for c in _df_corr.columns]
+
+    html_report = generar_html(
+        modulo="Módulo 6 — Portafolio Markowitz",
+        ticker=", ".join(tickers_ok),
+        periodo=PERIODOS[periodo_sel],
+        metricas=_metricas,
+        secciones=[
+            {"titulo": "¿En qué estoy invirtiendo? (Máximo Sharpe)",
+             "caption": "Distribución óptima que maximiza el retorno por unidad de riesgo.",
+             "fig": _fig_pesos_ms},
+            {"titulo": "¿En qué estoy invirtiendo? (Portafolio Conservador)",
+             "caption": "Distribución óptima que minimiza el riesgo total.",
+             "fig": _fig_pesos_mvp},
+            {"titulo": "Todos los portafolios posibles (Frontera Eficiente)",
+             "caption": "Los puntos arriba-izquierda son los mejores. Las estrellas son los portafolios óptimos.",
+             "fig": _fig_frontera},
+        ],
+        interpretaciones=msgs,
+        tablas=[
+            {"titulo": "Distribución de pesos",   "df": _df_pesos},
+            {"titulo": "Correlación entre activos","df": _df_corr},
+        ],
+    )
+    excel_bytes = generar_excel(
+        modulo="Módulo 6 — Portafolio Markowitz",
+        ticker=", ".join(tickers_ok),
+        metricas=_metricas,
+        tablas=[
+            {"titulo": "Pesos portafolios", "df": _df_pesos},
+            {"titulo": "Correlaciones",     "df": _df_corr},
+        ],
+        interpretaciones=msgs,
+    )
+    seccion_descarga(html_report, excel_bytes, "_".join(tickers_ok[:3]), "M6_Markowitz")

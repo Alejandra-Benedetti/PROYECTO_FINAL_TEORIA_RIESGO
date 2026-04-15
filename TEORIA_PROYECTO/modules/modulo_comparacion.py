@@ -569,13 +569,113 @@ def contenido_comparacion():
     # ── Interpretación ───────────────────────────────────────
     st.markdown("---")
     st.markdown("#### Interpretacion Estrategica")
-    for msg in _interpretar(df_raw, df_ranked):
+    interp_msgs = _interpretar(df_raw, df_ranked)
+    for msg in interp_msgs:
         st.markdown(f"- {msg}")
 
     # ── Tabla completa ───────────────────────────────────────
     with st.expander("Tabla completa de metricas", expanded=False):
         st.dataframe(df_disp.drop(columns=["Ranking"]),
                      use_container_width=True, hide_index=True)
+
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    _fig_rank   = _fig_ranking(df_ranked)
+    _fig_heat   = _fig_heatmap(df_raw)
+    _fig_radar  = _fig_radar(df_norm)
+    _fig_b100   = _fig_base100(datos, sel)
+    _fig_score  = _fig_score_breakdown(df_norm, pesos)
+
+    _interps_comp = [
+        {"titulo": f"#{i+1}", "detalle": msg.replace("**", ""), "tipo": "info"}
+        for i, msg in enumerate(interp_msgs)
+    ]
+    _metricas_comp = [
+        {"label": f"#{i+1} Ranking",   "valor": row["Ticker"]}
+        for i, row in df_ranked.iterrows()
+    ] + [
+        {"label": "Mejor Sharpe",      "valor": df_ranked.loc[df_ranked["Sharpe"].idxmax(), "Ticker"]},
+        {"label": "Menor riesgo",      "valor": df_ranked.loc[df_ranked["Vol. Anual"].idxmin(), "Ticker"]},
+        {"label": "Mejor Alpha",       "valor": df_ranked.loc[df_ranked["Alpha (J)"].idxmax(), "Ticker"]},
+    ]
+
+    html_report = generar_html(
+        modulo="Comparación y Ranking Final",
+        ticker=", ".join(sel),
+        periodo=periodo,
+        metricas=_metricas_comp,
+        secciones=[
+            {"titulo": "Ranking Global — Score Ponderado",
+             "caption": "Barras doradas = 1er lugar. Score entre 0 y 1.",
+             "fig": _fig_rank},
+            {"titulo": "Rendimiento Acumulado — Base 100",
+             "caption": "Comparativa del precio normalizado a 100 al inicio del periodo.",
+             "fig": _fig_b100},
+            {"titulo": "Heatmap Comparativo de Métricas",
+             "caption": "Verde = mejor rendimiento relativo. Rojo = peor.",
+             "fig": _fig_heat},
+            {"titulo": "Radar Comparativo",
+             "caption": "Métricas normalizadas 0-1. Mayor área = mejor perfil general.",
+             "fig": _fig_radar},
+            {"titulo": "Descomposición del Score",
+             "caption": "Contribución de cada dimensión al score final.",
+             "fig": _fig_score},
+        ],
+        interpretaciones=_interps_comp,
+        tablas=[{"titulo": "Ranking completo de activos", "df": df_disp.drop(columns=["Ranking"])}],
+    )
+    excel_bytes = generar_excel(
+        modulo="Comparación y Ranking Final",
+        ticker=", ".join(sel),
+        metricas=_metricas_comp,
+        tablas=[{"titulo": "Ranking activos", "df": df_disp.drop(columns=["Ranking"])}],
+        interpretaciones=_interps_comp,
+    )
+
+    # Per-ticker: métricas individuales sin gráficos
+    _per_ticker_comp = {}
+    for _, row in df_ranked.iterrows():
+        tk = row["Ticker"]
+        _met_tk = [
+            {"label": "Ranking",         "valor": f"#{df_ranked.index[df_ranked['Ticker']==tk][0]+1}"},
+            {"label": "Score global",    "valor": f"{row['Score']:.4f}"},
+            {"label": "Retorno anual",   "valor": f"{row['Ret. Anual']:+.2%}"},
+            {"label": "Volatilidad",     "valor": f"{row['Vol. Anual']:.2%}"},
+            {"label": "Sharpe",          "valor": f"{row['Sharpe']:.3f}"},
+            {"label": "Alpha Jensen",    "valor": f"{row['Alpha (J)']:+.2%}"},
+            {"label": "VaR 95%",         "valor": f"{row['VaR 95%']:.3%}"},
+            {"label": "Max Drawdown",    "valor": f"{row['Max Drawdown']:.2%}"},
+            {"label": "Beta",            "valor": f"{row['Beta']:.3f}"},
+            {"label": "Señal técnica",   "valor": _SENAL_TXT.get(row["Senal"], "NEUTRAL")},
+        ]
+        _df_tk_row = df_disp[df_disp["Ticker"] == tk]
+        _html_tk = generar_html(
+            modulo=f"Comparación | {tk}",
+            ticker=tk,
+            periodo=periodo,
+            metricas=_met_tk,
+            secciones=[
+                {"titulo": f"{tk} — Base 100 vs todos los activos",
+                 "fig": _fig_b100},
+            ],
+            interpretaciones=_interps_comp[:3],
+            tablas=[{"titulo": "Tabla completa de activos", "df": df_disp.drop(columns=["Ranking"])}],
+        )
+        _excel_tk = generar_excel(
+            modulo=f"Comparación | {tk}",
+            ticker=tk,
+            metricas=_met_tk,
+            tablas=[{"titulo": "Tabla ranking", "df": df_disp.drop(columns=["Ranking"])}],
+            interpretaciones=_interps_comp[:3],
+        )
+        _per_ticker_comp[tk] = {"html": _html_tk, "excel": _excel_tk}
+
+    seccion_descarga(
+        html_report, excel_bytes,
+        "_".join(sel[:4]), "Comparacion",
+        per_ticker=_per_ticker_comp,
+    )
 
     # ── Fórmulas ─────────────────────────────────────────────
     with st.expander("Metodologia y Formulas", expanded=False):

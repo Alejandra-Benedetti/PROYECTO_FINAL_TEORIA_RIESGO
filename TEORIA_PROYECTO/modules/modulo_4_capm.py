@@ -244,41 +244,53 @@ def tabla_multiactivo(tickers: list[str], r_mercado: pd.Series,
 # ─────────────────────────────────────────────────────────────
 
 def fig_regresion(bres: dict, ticker: str, benchmark: str) -> go.Figure:
-    """Scatter activo vs mercado con línea de regresión (MCO)."""
+    """Scatter activo vs mercado. Pregunta: ¿Se mueve con el mercado?"""
     ri, rm = bres["ri"], bres["rm"]
     rm_line = np.linspace(rm.min(), rm.max(), 200)
     ri_line = bres["alpha_diario"] + bres["beta"] * rm_line
+    beta    = bres["beta"]
+
+    if beta > 1.2:
+        desc = f"β = {beta:.2f} → Se mueve MÁS fuerte que el mercado"
+    elif beta < 0.8:
+        desc = f"β = {beta:.2f} → Se mueve MENOS que el mercado"
+    else:
+        desc = f"β = {beta:.2f} → Se mueve similar al mercado"
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=rm, y=ri,
         mode="markers",
-        name="Rendimientos",
+        name="Días históricos",
         marker=dict(color="#667eea", size=4, opacity=0.55),
     ))
     fig.add_trace(go.Scatter(
         x=rm_line, y=ri_line,
         mode="lines",
-        name=f"Regresión β={bres['beta']:.4f}",
+        name="Relación estimada",
         line=dict(color="#FF9800", width=2.5),
     ))
     fig.add_hline(y=0, line=dict(color="rgba(255,255,255,0.2)", width=1))
     fig.add_vline(x=0, line=dict(color="rgba(255,255,255,0.2)", width=1))
 
-    # Anotación
     fig.add_annotation(
-        text=(f"β = {bres['beta']:.4f}   α = {bres['alpha_anual']:+.2%}/año"
-              f"   R² = {bres['r2']:.4f}   p = {bres['p_value']:.4f}"),
+        text=desc,
         xref="paper", yref="paper", x=0.02, y=0.97,
-        showarrow=False, bgcolor="rgba(0,0,0,0.5)",
-        bordercolor="#667eea", borderwidth=1,
-        font=dict(size=11),
+        showarrow=False,
+        bgcolor="rgba(0,0,0,0.6)",
+        bordercolor="#FF9800", borderwidth=1,
+        font=dict(size=13, color="#FF9800"),
     )
     fig.update_layout(
-        title=f"{ticker} vs {benchmark} — Regresión CAPM",
-        xaxis_title=f"Rendimiento {benchmark}",
-        yaxis_title=f"Rendimiento {ticker}",
-        height=440, **_DARK,
+        title=dict(
+            text=f"¿Cómo se mueve {ticker} vs el mercado ({benchmark})?",
+            font=dict(size=15),
+        ),
+        xaxis_title=f"Cambio del mercado ({benchmark})",
+        yaxis_title=f"Cambio del activo ({ticker})",
+        height=440,
+        legend=dict(orientation="h", y=1.06, bgcolor="rgba(0,0,0,0)"),
+        **_DARK,
     )
     return fig
 
@@ -401,69 +413,80 @@ def fig_comparacion_betas(betas_dict: dict) -> go.Figure:
 
 def interpretar(ticker: str, bres: dict, cres: dict,
                 br: pd.Series) -> list[dict]:
-    """Genera señales interpretativas para el CAPM del activo."""
-    msgs  = []
-    beta  = bres["beta"]
+    """Genera señales interpretativas en lenguaje humano."""
+    msgs = []
+    beta = bres["beta"]
     cl, tipo_cl = clasificar_beta(beta)
 
-    # Beta y clasificación
-    msgs.append({
-        "titulo":  f"📊 Beta = {beta:.4f} — Activo {cl}",
-        "detalle": (
-            f"Por cada 1% de movimiento del mercado, {ticker} se mueve {beta:.2f}%. "
-            + ("Mayor volatilidad que el índice." if beta > 1
-               else "Menor volatilidad que el índice." if beta < 1
-               else "Mueve igual que el índice.")
-        ),
-        "tipo": tipo_cl,
-    })
+    # Comportamiento respecto al mercado
+    if beta > 1.2:
+        msgs.append({
+            "titulo": f"🔴 {ticker} se mueve más fuerte que el mercado",
+            "detalle": (f"Cuando el mercado sube 1%, {ticker} sube aproximadamente {beta:.1f}%. "
+                        "Pero también cae más cuando el mercado baja. Mayor riesgo y mayor potencial."),
+            "tipo": "error",
+        })
+    elif beta < 0.8:
+        msgs.append({
+            "titulo": f"🟢 {ticker} es más estable que el mercado",
+            "detalle": (f"Cuando el mercado sube 1%, {ticker} sube aproximadamente {beta:.1f}%. "
+                        "Cae menos en crisis, pero también sube menos en bonanzas."),
+            "tipo": "success",
+        })
+    else:
+        msgs.append({
+            "titulo": f"🟡 {ticker} se mueve similar al mercado",
+            "detalle": (f"Con una Beta de {beta:.2f}, el activo acompaña al mercado de forma bastante parecida. "
+                        "Riesgo y retorno similares al índice."),
+            "tipo": "info",
+        })
 
-    # Alpha de Jensen
+    # Rendimiento extra sobre el mercado (Alpha)
     if bres["alpha_anual"] > 0.02:
-        msgs.append({"titulo": f"🟢 Alpha positivo: {bres['alpha_anual']:+.2%}/año",
-                     "detalle": "El activo genera retorno superior al predicho por el CAPM (valor agregado).",
-                     "tipo": "success"})
+        msgs.append({
+            "titulo": f"🟢 El activo ha rendido más de lo esperado (+{bres['alpha_anual']:.1%}/año)",
+            "detalle": "Ha generado valor adicional por encima de lo que justifica su nivel de riesgo.",
+            "tipo": "success",
+        })
     elif bres["alpha_anual"] < -0.02:
-        msgs.append({"titulo": f"🔴 Alpha negativo: {bres['alpha_anual']:+.2%}/año",
-                     "detalle": "El activo destruye valor ajustado por riesgo.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": f"🔴 El activo ha rendido menos de lo esperado ({bres['alpha_anual']:.1%}/año)",
+            "detalle": "Dado su nivel de riesgo, se esperaba más retorno. No ha compensado el riesgo tomado.",
+            "tipo": "error",
+        })
     else:
-        msgs.append({"titulo": f"🟡 Alpha ≈ 0: {bres['alpha_anual']:+.2%}/año",
-                     "detalle": "El retorno es consistente con lo que predice el CAPM.",
-                     "tipo": "info"})
+        msgs.append({
+            "titulo": "🟡 El retorno está en línea con el riesgo asumido",
+            "detalle": "El activo rinde lo que se esperaría para su nivel de exposición al mercado.",
+            "tipo": "info",
+        })
 
-    # R² — calidad del ajuste
+    # Qué tan dependiente es del mercado
     if bres["r2"] > 0.70:
-        msgs.append({"titulo": f"🟢 Alta correlación con el mercado (R² = {bres['r2']:.4f})",
-                     "detalle": "El riesgo sistemático explica la mayor parte de la variabilidad del activo.",
-                     "tipo": "success"})
+        msgs.append({
+            "titulo": "🟢 Sus movimientos están muy ligados al mercado",
+            "detalle": "El activo sigue de cerca al índice. Si el mercado sube, este también. Fácil de predecir.",
+            "tipo": "success",
+        })
     elif bres["r2"] > 0.40:
-        msgs.append({"titulo": f"🟡 Correlación moderada (R² = {bres['r2']:.4f})",
-                     "detalle": "Existe componente idiosincrático significativo.",
-                     "tipo": "info"})
+        msgs.append({
+            "titulo": "🟡 Parte de sus movimientos son propios (no del mercado)",
+            "detalle": "No todo lo que hace este activo depende del mercado. Hay factores internos que lo afectan.",
+            "tipo": "info",
+        })
     else:
-        msgs.append({"titulo": f"🔴 Baja correlación (R² = {bres['r2']:.4f})",
-                     "detalle": "El riesgo sistemático explica poco. Alto riesgo idiosincrático.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": "🔴 Sus movimientos son poco predecibles por el mercado",
+            "detalle": "Este activo tiene mucho riesgo propio. Se mueve por razones internas más que por el mercado general.",
+            "tipo": "error",
+        })
 
-    # Retorno esperado
-    msgs.append({"titulo": f"📈 Retorno esperado CAPM: {cres['ret_esperado']:+.2%}/año",
-                 "detalle": (f"Rf = {cres['rf']:.2%}  |  Prima de mercado = {cres['prima']:+.2%}  "
-                             f"|  E[Rm] = {cres['rm']:+.2%}"),
-                 "tipo": "info"})
-
-    # Beta rodante — estabilidad
-    br_clean = br.dropna()
-    if len(br_clean) > 10:
-        std_beta = float(br_clean.std())
-        if std_beta > 0.3:
-            msgs.append({"titulo": f"🟠 Beta inestable (σ_β = {std_beta:.3f})",
-                         "detalle": "La exposición al mercado fluctúa mucho. El CAPM estático puede ser impreciso.",
-                         "tipo": "warning"})
-        else:
-            msgs.append({"titulo": f"🟢 Beta estable (σ_β = {std_beta:.3f})",
-                         "detalle": "La exposición al mercado es consistente. El CAPM estático es confiable.",
-                         "tipo": "success"})
+    # Retorno esperado (simple)
+    msgs.append({
+        "titulo": f"📈 Retorno anual esperado: {cres['ret_esperado']:+.1%}",
+        "detalle": (f"Basado en su nivel de riesgo (Beta {beta:.2f}) y las condiciones actuales del mercado."),
+        "tipo": "info",
+    })
 
     return msgs
 
@@ -557,121 +580,157 @@ def contenido_capm():
     rf          = datos["rf"]
     primer_tk   = list(resultados.keys())[0]
 
-    # ── Tasa libre de riesgo ──────────────────────────────────
-    st.info(f"**Tasa libre de riesgo (^IRX — T-Bill 13s):** {rf:.4%} anual")
-
-    # ── Fórmulas ──────────────────────────────────────────────
-    with st.expander("Fórmulas del modelo CAPM", expanded=False):
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown("**Beta**")
-            st.latex(r"\beta = \frac{\text{Cov}(r_i, r_m)}{\text{Var}(r_m)}")
-        with c2:
-            st.markdown("**Regresión MCO**")
-            st.latex(r"r_i = \alpha + \beta \cdot r_m + \varepsilon")
-        with c3:
-            st.markdown("**CAPM**")
-            st.latex(r"E(R_i) = R_f + \beta\bigl(E(R_m) - R_f\bigr)")
-
-    # ── Tabla comparativa multi-activo ────────────────────────
+    # ── Tabla resumen simple ──────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Tabla Resumen — Multi-Activo")
-    filas = []
+    filas      = []
     betas_dict = {}
     capm_dict  = {}
     for tk, d in resultados.items():
-        bres = d["bres"]
-        cres = d["cres"]
-        cl, _ = clasificar_beta(bres["beta"])
-        betas_dict[tk] = bres["beta"]
-        capm_dict[tk]  = cres["ret_esperado"]
+        bres_ = d["bres"]
+        cres_ = d["cres"]
+        cl, _ = clasificar_beta(bres_["beta"])
+        betas_dict[tk] = bres_["beta"]
+        capm_dict[tk]  = cres_["ret_esperado"]
         filas.append({
-            "Activo":         tk,
-            "Beta":           f"{bres['beta']:.4f}",
-            "Clasificación":  cl,
-            "Ret. Esperado":  f"{cres['ret_esperado']:+.2%}",
-            "Alpha (Jensen)": f"{bres['alpha_anual']:+.2%}",
-            "R²":             f"{bres['r2']:.4f}",
-            "p-value":        f"{bres['p_value']:.4f}",
-            "n":              bres["n"],
+            "Activo":              tk,
+            "¿Más o menos riesgo que el mercado?": cl,
+            "Beta":                f"{bres_['beta']:.2f}",
+            "Retorno esperado/año":f"{cres_['ret_esperado']:+.1%}",
+            "Rendimiento extra":   f"{bres_['alpha_anual']:+.1%}",
         })
     st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
 
-    # ── Gráfico de comparación de betas ──────────────────────
-    if len(resultados) > 1:
-        st.plotly_chart(fig_comparacion_betas(betas_dict),
-                        use_container_width=True)
-
-    # ── Security Market Line ──────────────────────────────────
-    st.plotly_chart(
-        fig_sml(betas_dict, capm_dict,
-                rf, float(rm.mean()) * 252),
-        use_container_width=True,
-    )
-
-    # ── Análisis detallado por activo ─────────────────────────
+    # ── Selector de activo ────────────────────────────────────
     st.markdown("---")
     activo_sel = st.selectbox(
-        "Ver análisis detallado de:",
-        options=list(resultados.keys()),
-        key="m4_activo_sel",
+        "Ver detalle de:", options=list(resultados.keys()), key="m4_activo_sel",
     )
     d    = resultados[activo_sel]
     bres = d["bres"]
     cres = d["cres"]
     br   = d["br"]
 
-    # Métricas
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Beta",         f"{bres['beta']:.4f}")
-    c2.metric("Alpha/año",    f"{bres['alpha_anual']:+.2%}")
-    c3.metric("R²",           f"{bres['r2']:.4f}")
-    c4.metric("Ret. Esperado",f"{cres['ret_esperado']:+.2%}")
-    c5.metric("Treynor",      f"{cres['treynor']:.4f}")
+    # Métricas simples
+    beta_cl, _ = clasificar_beta(bres["beta"])
+    c1, c2, c3 = st.columns(3)
+    c1.metric("¿Cómo se mueve?",         beta_cl,
+              delta=f"Beta {bres['beta']:.2f}")
+    c2.metric("Retorno esperado al año",  f"{cres['ret_esperado']:+.1%}")
+    c3.metric("Rendimiento extra (Alpha)",f"{bres['alpha_anual']:+.1%}")
 
-    # Regresión
-    st.plotly_chart(
-        fig_regresion(bres, activo_sel, bench_key),
-        use_container_width=True,
-    )
+    # ── Generar figuras ───────────────────────────────────────
+    _fig_reg = fig_regresion(bres, activo_sel, bench_key)
+    msgs     = interpretar(activo_sel, bres, cres, br)
 
-    # Beta rodante
-    st.plotly_chart(
-        fig_beta_rodante(br, activo_sel, bres["beta"]),
-        use_container_width=True,
-    )
+    # ── Gráfico principal: Scatter ────────────────────────────
+    st.markdown("##### ¿Se mueve con el mercado?")
+    st.caption("Cada punto es un día. La línea naranja muestra la relación entre el mercado y el activo.")
+    st.plotly_chart(_fig_reg, use_container_width=True)
 
-    # ── Discusión teórica ─────────────────────────────────────
-    st.markdown("---")
-    st.markdown("#### Marco Teórico")
-    col_r1, col_r2 = st.columns(2)
-    with col_r1:
-        st.error(
-            "**🔴 Riesgo Sistemático (β)**  \n"
-            "- No se puede eliminar con diversificación.  \n"
-            "- Depende del mercado: recesiones, tasas, inflación.  \n"
-            "- El CAPM **solo remunera** este riesgo."
+    # ── Gráficos avanzados en expander ────────────────────────
+    with st.expander("Ver análisis avanzado (SML y Beta en el tiempo)", expanded=False):
+        if len(resultados) > 1:
+            st.plotly_chart(fig_comparacion_betas(betas_dict), use_container_width=True)
+        st.plotly_chart(
+            fig_sml(betas_dict, capm_dict, rf, float(rm.mean()) * 252),
+            use_container_width=True,
         )
-    with col_r2:
-        st.success(
-            "**🟢 Riesgo No Sistemático (idiosincrático)**  \n"
-            "- Específico del activo: gestión, producto, sector.  \n"
-            "- Se elimina con diversificación (≥15–20 activos).  \n"
-            "- El CAPM **no remunera** este riesgo."
+        st.plotly_chart(
+            fig_beta_rodante(br, activo_sel, bres["beta"]),
+            use_container_width=True,
         )
-    st.info(
-        "**Supuestos del CAPM:** mercados eficientes, inversores racionales, "
-        "sin costos de transacción, activos perfectamente divisibles, "
-        "horizonte de un periodo, expectativas homogéneas."
-    )
 
-    # ── Interpretación automática ─────────────────────────────
+    # ── Interpretación humana ─────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Interpretación Automática")
-    msgs = interpretar(activo_sel, bres, cres, br)
+    st.markdown("#### ¿Qué significa esto?")
     col_a, col_b = st.columns(2)
     for i, m in enumerate(msgs):
         col = col_a if i % 2 == 0 else col_b
         fn  = {"success": col.success, "error": col.error,
                "warning": col.warning, "info": col.info}[m["tipo"]]
         fn(f"**{m['titulo']}**  \n{m['detalle']}")
+
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    beta_cl_sel, _ = clasificar_beta(bres["beta"])
+    _metricas = [
+        {"label": "Activo analizado",         "valor": activo_sel},
+        {"label": "Beta",                     "valor": f"{bres['beta']:.4f}"},
+        {"label": "Tipo de movimiento",       "valor": beta_cl_sel},
+        {"label": "Retorno esperado / año",   "valor": f"{cres['ret_esperado']:+.1%}"},
+        {"label": "Alpha (rendim. extra)",    "valor": f"{bres['alpha_anual']:+.1%}",
+         "delta_tipo": "pos" if bres["alpha_anual"] > 0 else "neg"},
+        {"label": "R² (depend. del mercado)", "valor": f"{bres['r2']:.3f}"},
+        {"label": "Tasa libre de riesgo",     "valor": f"{rf:.2%}"},
+    ]
+
+    # Tabla resumen de todos los activos
+    _df_resumen = pd.DataFrame([{
+        "Activo":              tk,
+        "Beta":                f"{d['bres']['beta']:.4f}",
+        "Tipo":                clasificar_beta(d["bres"]["beta"])[0],
+        "Retorno esperado":    f"{d['cres']['ret_esperado']:+.1%}",
+        "Alpha":               f"{d['bres']['alpha_anual']:+.1%}",
+        "R²":                  f"{d['bres']['r2']:.3f}",
+        "Correlación":         f"{d['bres']['r']:.3f}",
+    } for tk, d in resultados.items()])
+
+    html_report = generar_html(
+        modulo="Módulo 4 — CAPM y Beta",
+        ticker=", ".join(resultados.keys()),
+        periodo=PERIODOS[periodo_sel],
+        metricas=_metricas,
+        secciones=[
+            {"titulo": f"¿Cómo se mueve {activo_sel} vs el mercado?",
+             "caption": "Cada punto es un día. La línea naranja muestra la relación mercado–activo.",
+             "fig": _fig_reg},
+        ],
+        interpretaciones=msgs,
+        tablas=[{"titulo": "Resumen CAPM — todos los activos", "df": _df_resumen}],
+    )
+    excel_bytes = generar_excel(
+        modulo="Módulo 4 — CAPM y Beta",
+        ticker=", ".join(resultados.keys()),
+        metricas=_metricas,
+        tablas=[{"titulo": "Resumen CAPM", "df": _df_resumen}],
+        interpretaciones=msgs,
+    )
+
+    # ── Per-ticker: reporte individual por activo ─────────────
+    _per_ticker = {}
+    for tk, d in resultados.items():
+        _fig_reg_tk  = fig_regresion(d["bres"], tk, bench_key)
+        _msgs_tk     = interpretar(tk, d["bres"], d["cres"], d["br"])
+        _beta_cl_tk, _ = clasificar_beta(d["bres"]["beta"])
+        _met_tk = [
+            {"label": "Beta",               "valor": f"{d['bres']['beta']:.4f}"},
+            {"label": "Tipo movimiento",    "valor": _beta_cl_tk},
+            {"label": "Retorno esp./año",   "valor": f"{d['cres']['ret_esperado']:+.1%}"},
+            {"label": "Alpha (extra)",      "valor": f"{d['bres']['alpha_anual']:+.1%}",
+             "delta_tipo": "pos" if d["bres"]["alpha_anual"] > 0 else "neg"},
+            {"label": "R²",                 "valor": f"{d['bres']['r2']:.3f}"},
+        ]
+        _html_tk = generar_html(
+            modulo=f"Módulo 4 — CAPM | {tk}",
+            ticker=tk,
+            periodo=PERIODOS[periodo_sel],
+            metricas=_met_tk,
+            secciones=[{"titulo": f"¿Cómo se mueve {tk} vs el mercado?",
+                         "caption": "Cada punto es un día. Línea naranja = relación estimada.",
+                         "fig": _fig_reg_tk}],
+            interpretaciones=_msgs_tk,
+            tablas=[{"titulo": "Resumen CAPM todos los activos", "df": _df_resumen}],
+        )
+        _excel_tk = generar_excel(
+            modulo=f"Módulo 4 — CAPM | {tk}",
+            ticker=tk,
+            metricas=_met_tk,
+            tablas=[{"titulo": "Resumen CAPM", "df": _df_resumen}],
+            interpretaciones=_msgs_tk,
+        )
+        _per_ticker[tk] = {"html": _html_tk, "excel": _excel_tk}
+
+    seccion_descarga(html_report, excel_bytes,
+                     "_".join(resultados.keys()), "M4_CAPM",
+                     per_ticker=_per_ticker)

@@ -476,6 +476,121 @@ def contenido_datos():
     with st.expander("Vista previa de precios (últimas 5 filas)", expanded=False):
         st.dataframe(datos.tail(), use_container_width=True)
 
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+    import plotly.graph_objects as go
+
+    _df_resumen_dl = pd.DataFrame(resumen)
+    _tickers_all   = [c for c in datos.columns]
+
+    # Gráfico de evolución (base 100) para todos los activos
+    _fig_evol = go.Figure()
+    _paleta   = ["#4fc3f7","#ef5350","#66bb6a","#ffd54f","#ce93d8","#ffcc80","#80cbc4"]
+    for i, tk in enumerate(_tickers_all):
+        _s = datos[tk].dropna()
+        if len(_s) < 2:
+            continue
+        _base = (_s / _s.iloc[0]) * 100
+        _fig_evol.add_trace(go.Scatter(
+            x=_base.index, y=_base.values, name=tk,
+            line=dict(color=_paleta[i % len(_paleta)], width=2),
+        ))
+    _fig_evol.add_hline(y=100, line_dash="dot", line_color="rgba(255,255,255,0.25)")
+    _fig_evol.update_layout(
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(15,20,40,0.85)",
+        title=f"Evolución de precios — Base 100 ({periodo_txt})",
+        yaxis_title="Valor (base 100)", height=400,
+        legend=dict(orientation="h", y=-0.18),
+    )
+
+    _metricas_datos = [
+        {"label": "Días hábiles",  "valor": f"{len(datos):,}"},
+        {"label": "Activos",       "valor": str(len(datos.columns))},
+        {"label": "Inicio",        "valor": datos.index[0].strftime("%Y-%m-%d")},
+        {"label": "Fin",           "valor": datos.index[-1].strftime("%Y-%m-%d")},
+        {"label": "Periodo",       "valor": periodo_txt},
+    ]
+
+    html_report = generar_html(
+        modulo="Datos Descargados — Yahoo Finance",
+        ticker=", ".join(_tickers_all),
+        periodo=periodo_txt,
+        metricas=_metricas_datos,
+        secciones=[{"titulo": "Evolución de precios — Base 100",
+                    "caption": "Todos los activos normalizados a 100 al inicio del periodo.",
+                    "fig": _fig_evol}],
+        interpretaciones=[],
+        tablas=[{"titulo": "Resumen por activo", "df": _df_resumen_dl}],
+    )
+    excel_bytes_datos = generar_excel(
+        modulo="Datos Descargados — Yahoo Finance",
+        ticker=", ".join(_tickers_all),
+        metricas=_metricas_datos,
+        tablas=[
+            {"titulo": "Resumen activos",  "df": _df_resumen_dl},
+            {"titulo": "Precios completos","df": datos.reset_index().rename(columns={"index": "Fecha"})},
+        ],
+        interpretaciones=[],
+    )
+
+    # Per-ticker: precio histórico + info individual
+    _per_ticker_datos = {}
+    for tk in _tickers_all:
+        _s_tk = datos[tk].dropna()
+        if len(_s_tk) < 2:
+            continue
+        _base_tk = (_s_tk / _s_tk.iloc[0]) * 100
+        _fig_tk = go.Figure()
+        _fig_tk.add_trace(go.Scatter(
+            x=_base_tk.index, y=_base_tk.values, name=tk,
+            line=dict(color="#4fc3f7", width=2.5),
+            fill="tozeroy", fillcolor="rgba(79,195,247,0.08)",
+        ))
+        _fig_tk.add_hline(y=100, line_dash="dot", line_color="rgba(255,255,255,0.25)")
+        _fig_tk.update_layout(
+            template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(15,20,40,0.85)",
+            title=f"{tk} — Evolución Base 100", height=360,
+        )
+        _ret_tk = calcular_rendimientos(_s_tk)
+        _met_tk = [
+            {"label": "Precio inicial",  "valor": f"${float(_s_tk.iloc[0]):,.2f}"},
+            {"label": "Precio final",    "valor": f"${float(_s_tk.iloc[-1]):,.2f}"},
+            {"label": "Retorno total",   "valor": f"{(float(_s_tk.iloc[-1])-float(_s_tk.iloc[0]))/float(_s_tk.iloc[0]):+.2%}"},
+            {"label": "Volatilidad",     "valor": f"{volatilidad_anualizada(_ret_tk):.2%}"},
+            {"label": "Días hábiles",    "valor": str(len(_s_tk))},
+        ]
+        _df_precios_tk = _s_tk.reset_index()
+        _df_precios_tk.columns = ["Fecha", "Precio"]
+        _df_precios_tk["Fecha"] = _df_precios_tk["Fecha"].astype(str)
+        _html_tk = generar_html(
+            modulo=f"Datos | {tk}",
+            ticker=tk,
+            periodo=periodo_txt,
+            metricas=_met_tk,
+            secciones=[{"titulo": f"{tk} — Evolución Base 100",
+                         "caption": "Precio normalizado a 100 al inicio del periodo.",
+                         "fig": _fig_tk}],
+            interpretaciones=[],
+            tablas=[{"titulo": f"Precios {tk} (últimos 60 días)",
+                     "df": _df_precios_tk.tail(60)}],
+        )
+        _excel_tk = generar_excel(
+            modulo=f"Datos | {tk}",
+            ticker=tk,
+            metricas=_met_tk,
+            tablas=[{"titulo": f"Precios {tk}", "df": _df_precios_tk}],
+            interpretaciones=[],
+        )
+        _per_ticker_datos[tk] = {"html": _html_tk, "excel": _excel_tk}
+
+    seccion_descarga(
+        html_report, excel_bytes_datos,
+        "_".join(_tickers_all[:4]), "Datos",
+        per_ticker=_per_ticker_datos if len(_per_ticker_datos) > 1 else None,
+    )
+
 
 def contenido_analisis_tecnico():
     """Módulo 1 — delegado a modules/modulo_1_tecnico.py"""

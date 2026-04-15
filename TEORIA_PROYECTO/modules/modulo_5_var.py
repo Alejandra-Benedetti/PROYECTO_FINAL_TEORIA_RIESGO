@@ -262,73 +262,47 @@ def backtesting_kupiec(r: pd.Series, var_d: float,
 
 def fig_distribucion_var(r: pd.Series, conf: float,
                           ticker: str) -> go.Figure:
-    """
-    Histograma de rendimientos + curva normal + líneas VaR/CVaR
-    para los tres métodos al nivel de confianza seleccionado.
-    """
-    vp = var_parametrico(r, conf)
-    vh = var_historico(r,   conf)
-    vm = var_montecarlo(r,  conf, n_sims=50_000)
-
-    mu, sig = r.mean(), r.std()
-    x_n     = np.linspace(r.min() - sig, r.max() + sig, 400)
-    y_n     = sp_stats.norm.pdf(x_n, mu, sig)
-    kde     = sp_stats.gaussian_kde(r)
+    """Histograma simple con 1 línea de pérdida máxima (VaR). ¿Cuánto puedo perder?"""
+    vp    = var_parametrico(r, conf)
+    var_d = vp["VaR_d"]
+    var_pct = var_d * 100
 
     fig = go.Figure()
-
-    # Histograma
+    # Barras normales (azul)
     fig.add_trace(go.Histogram(
-        x=r.values, nbinsx=70,
-        histnorm="probability density",
-        name="Rendimientos",
-        marker_color="#667eea", opacity=0.60,
+        x=r.values,
+        nbinsx=55,
+        name="Días normales",
+        marker_color="#667eea",
+        opacity=0.75,
     ))
-    # Normal teórica
-    fig.add_trace(go.Scatter(
-        x=x_n, y=y_n, name="Normal",
-        line=dict(color="#FF9800", width=1.8, dash="dot"),
-    ))
-    # KDE empírica
-    fig.add_trace(go.Scatter(
-        x=x_n, y=kde(x_n), name="KDE",
-        line=dict(color="#26a69a", width=1.8),
-    ))
-
-    # Cola izquierda rellena (zona de pérdida)
-    x_tail = x_n[x_n <= -vp["VaR_d"]]
-    y_tail = kde(x_tail)
-    fig.add_trace(go.Scatter(
-        x=np.concatenate([x_tail, x_tail[::-1]]),
-        y=np.concatenate([y_tail, np.zeros_like(y_tail)]),
-        fill="toself", fillcolor="rgba(239,83,80,0.20)",
-        line=dict(color="rgba(0,0,0,0)"),
-        name=f"Zona pérdida >{conf:.0%}",
-        showlegend=True,
-    ))
-
-    # Líneas VaR
-    for val, nombre, color, dash in [
-        (-vp["VaR_d"], f"VaR Param {conf:.0%}", "#EF5350", "solid"),
-        (-vh["VaR_d"], f"VaR Hist  {conf:.0%}", "#FF9800", "dash"),
-        (-vm["VaR_d"], f"VaR MC    {conf:.0%}", "#AB47BC", "dot"),
-    ]:
-        fig.add_vline(x=val, line=dict(color=color, width=1.8, dash=dash),
-                      annotation_text=nombre, annotation_position="top right",
-                      annotation_font_size=10)
-
-    # Línea CVaR paramétrico
-    fig.add_vline(x=-vp["CVaR_d"],
-                  line=dict(color="#FF1744", width=1.5, dash="dashdot"),
-                  annotation_text=f"CVaR {conf:.0%}", annotation_position="top left",
-                  annotation_font_size=10)
+    # Zona de pérdida extrema (rojo translúcido)
+    fig.add_vrect(
+        x0=r.min(), x1=-var_d,
+        fillcolor="rgba(239,83,80,0.15)", line_width=0,
+        annotation_text="Zona de pérdida fuerte",
+        annotation_position="top left",
+        annotation_font=dict(color="#EF5350", size=11),
+    )
+    # Línea VaR
+    fig.add_vline(
+        x=-var_d,
+        line=dict(color="#EF5350", width=2.5),
+        annotation_text=f"Pérdida máxima normal: {var_pct:.2f}%",
+        annotation_position="top right",
+        annotation_font=dict(color="#EF5350", size=12),
+    )
+    fig.add_vline(x=0, line=dict(color="rgba(255,255,255,0.25)", width=1))
 
     fig.update_layout(
-        title=f"{ticker} — Distribución de Rendimientos con VaR/CVaR ({conf:.0%})",
-        xaxis_title="Rendimiento diario",
-        yaxis_title="Densidad",
-        height=420,
-        legend=dict(orientation="h", y=1.02, x=0),
+        title=dict(
+            text=f"{ticker} — ¿Cuánto puedo perder en un día malo?  |  En el peor {1-conf:.0%}: {var_pct:.2f}%",
+            font=dict(size=15),
+        ),
+        xaxis_title="Cambio en un día",
+        yaxis_title="Cantidad de días",
+        showlegend=False,
+        height=400,
         **_DARK,
     )
     return fig
@@ -451,66 +425,74 @@ def fig_comparacion_metodos(r: pd.Series) -> go.Figure:
 
 def interpretar(r: pd.Series, vp: dict, vh: dict, vm: dict,
                 kupiec: dict, conf: float) -> list[dict]:
-    """Genera diagnóstico automático sobre el riesgo del activo."""
+    """Genera diagnóstico en lenguaje humano sobre el riesgo del activo."""
     msgs = []
-
-    # Magnitud del VaR
     var_ref = vp["VaR_d"]
-    if var_ref > 0.04:
-        msgs.append({"titulo": f"🔴 VaR muy alto: {var_ref:.2%}/día",
-                     "detalle": "Activo de alto riesgo. Se puede perder más del 4% diario con baja probabilidad.",
-                     "tipo": "error"})
-    elif var_ref > 0.02:
-        msgs.append({"titulo": f"🟠 VaR moderado-alto: {var_ref:.2%}/día",
-                     "detalle": "Nivel de riesgo por encima de la media del mercado.",
-                     "tipo": "warning"})
-    else:
-        msgs.append({"titulo": f"🟢 VaR controlado: {var_ref:.2%}/día",
-                     "detalle": "Nivel de riesgo dentro de parámetros normales.",
-                     "tipo": "success"})
 
-    # CVaR vs VaR (ratio de cola)
+    # ¿Qué tan grande es la pérdida posible?
+    if var_ref > 0.04:
+        msgs.append({
+            "titulo": f"🔴 Este activo puede perder más del {var_ref:.1%} en un solo día",
+            "detalle": ("Eso es mucho. En días malos, las caídas pueden ser muy fuertes. "
+                        "Solo para inversores con alta tolerancia al riesgo."),
+            "tipo": "error",
+        })
+    elif var_ref > 0.02:
+        msgs.append({
+            "titulo": f"🟠 Puede perder hasta el {var_ref:.1%} en un día malo",
+            "detalle": ("Un nivel de riesgo por encima del promedio del mercado. "
+                        "Conviene tener esto presente al invertir."),
+            "tipo": "warning",
+        })
+    else:
+        msgs.append({
+            "titulo": f"🟢 La pérdida máxima normal es de {var_ref:.1%} al día",
+            "detalle": ("Un nivel de riesgo razonable. "
+                        "Dentro de lo esperado para activos del mercado."),
+            "tipo": "success",
+        })
+
+    # ¿Qué pasa en casos muy extremos?
     ratio = vp["CVaR_d"] / vp["VaR_d"] if vp["VaR_d"] > 0 else 1
     if ratio > 1.4:
-        msgs.append({"titulo": f"🔴 Riesgo de cola extremo (CVaR/VaR = {ratio:.2f})",
-                     "detalle": "Las pérdidas más allá del VaR son severamente mayores. Cola muy pesada.",
-                     "tipo": "error"})
+        msgs.append({
+            "titulo": "🔴 En casos muy extremos, la pérdida puede ser mucho mayor",
+            "detalle": (f"Si el mercado colapsa, la pérdida podría ser {ratio:.1f}x mayor "
+                        "que la pérdida 'máxima normal'. Este activo tiene riesgo de cola."),
+            "tipo": "error",
+        })
     else:
-        msgs.append({"titulo": f"🟡 Cola moderada (CVaR/VaR = {ratio:.2f})",
-                     "detalle": "Las pérdidas extremas no superan excesivamente el VaR.",
-                     "tipo": "info"})
+        msgs.append({
+            "titulo": "🟡 En casos extremos, la pérdida no se dispara demasiado",
+            "detalle": "Las pérdidas más allá del límite normal son proporcionales. Sin colas explosivas.",
+            "tipo": "info",
+        })
 
-    # Concordancia entre métodos
-    dif = abs(vp["VaR_d"] - vh["VaR_d"])
-    if dif > 0.005:
-        msgs.append({"titulo": "🟠 Divergencia entre métodos",
-                     "detalle": (f"Param: {vp['VaR_d']:.4%} vs Hist: {vh['VaR_d']:.4%}. "
-                                 "Los rendimientos no siguen distribución normal. Preferir el histórico."),
-                     "tipo": "warning"})
-    else:
-        msgs.append({"titulo": "🟢 Métodos consistentes",
-                     "detalle": f"Param y Histórico difieren en menos del 0.5%. Buena convergencia.",
-                     "tipo": "success"})
+    # ¿Cuánto puedo perder en un año?
+    msgs.append({
+        "titulo": f"📅 En un año malo, la pérdida estimada es de {vp['VaR_a']:.1%}",
+        "detalle": (f"Con un {conf:.0%} de confianza, la pérdida no debería superar el {vp['VaR_a']:.1%} "
+                    "del capital en un año. El otro {:.0%} de las veces puede ser peor.".format(1 - conf)),
+        "tipo": "info",
+    })
 
-    # VaR anualizado
-    msgs.append({"titulo": f"📅 VaR anualizado ({conf:.0%}): {vp['VaR_a']:.2%}",
-                 "detalle": (f"Escala √252. Pérdida máxima esperada en un año con {conf:.0%} "
-                             f"de confianza: {vp['VaR_a']:.2%} del capital invertido."),
-                 "tipo": "info"})
-
-    # Backtesting Kupiec
+    # Backtesting — ¿funcionó el modelo en el pasado?
     if not np.isnan(kupiec.get("p_value", np.nan)):
         if kupiec["rechaza"]:
-            msgs.append({"titulo": "🔴 Backtesting: VaR subestima el riesgo",
-                         "detalle": (f"Kupiec p-value = {kupiec['p_value']:.4f} < 0.05. "
-                                     f"{kupiec['violaciones']} violaciones observadas "
-                                     f"(esperadas: {kupiec['p_esperadas']:.1f})."),
-                         "tipo": "error"})
+            msgs.append({
+                "titulo": "🔴 El modelo subestima el riesgo real",
+                "detalle": (f"En el pasado, las pérdidas superaron el límite más veces de lo esperado "
+                            f"({kupiec['violaciones']} veces vs {kupiec.get('p_esperadas', 0):.0f} esperadas). "
+                            "El riesgo real puede ser mayor."),
+                "tipo": "error",
+            })
         else:
-            msgs.append({"titulo": "🟢 Backtesting: VaR es válido",
-                         "detalle": (f"Kupiec p-value = {kupiec['p_value']:.4f} ≥ 0.05. "
-                                     f"Frecuencia de violaciones consistente con el modelo."),
-                         "tipo": "success"})
+            msgs.append({
+                "titulo": "🟢 El modelo se ajusta bien a la realidad",
+                "detalle": ("Las pérdidas pasadas coinciden con lo que predice el modelo. "
+                            "El VaR es una estimación confiable."),
+                "tipo": "success",
+            })
 
     return msgs
 
@@ -588,81 +570,95 @@ def contenido_var_cvar():
     r, vp, vh, vm, kup = (datos["r"], datos["vp"],
                            datos["vh"], datos["vm"], datos["kup"])
 
-    # ── Fórmulas ──────────────────────────────────────────────
-    with st.expander("Fórmulas utilizadas", expanded=False):
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown("**VaR Paramétrico**")
-            st.latex(r"\text{VaR}_\alpha = \mu + \sigma \cdot z_\alpha")
-            st.latex(r"\text{CVaR}_\alpha = \mu - \sigma\,\frac{\phi(z_\alpha)}{1-\alpha}")
-        with c2:
-            st.markdown("**VaR Histórico**")
-            st.latex(r"\text{VaR}_\alpha = -Q_\alpha(r_t)")
-            st.latex(r"\text{CVaR}_\alpha = -\mathbb{E}[r_t \mid r_t \leq -\text{VaR}]")
-        with c3:
-            st.markdown("**Test de Kupiec (LR-uc)**")
-            st.latex(r"LR = -2\ln\!\left[\frac{\alpha^x(1-\alpha)^{T-x}}{(x/T)^x(1-x/T)^{T-x}}\right]")
-
-    # ── Métricas clave ────────────────────────────────────────
+    # ── Métricas simples ──────────────────────────────────────
     st.markdown("---")
-    st.markdown(f"#### VaR y CVaR al {conf_sel:.0%} de confianza")
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("VaR Param. (d)",  f"{vp['VaR_d']:+.4%}")
-    c2.metric("VaR Hist.  (d)",  f"{vh['VaR_d']:+.4%}")
-    c3.metric("VaR MC     (d)",  f"{vm['VaR_d']:+.4%}")
-    c4.metric("CVaR Param.(d)",  f"{vp['CVaR_d']:+.4%}")
-    c5.metric("VaR Param. (a)",  f"{vp['VaR_a']:+.4%}")
-    c6.metric("CVaR Param.(a)",  f"{vp['CVaR_a']:+.4%}")
+    c1, c2, c3 = st.columns(3)
+    c1.metric(f"Pérdida máxima en 1 día ({conf_sel:.0%})",
+              f"{vp['VaR_d']:.2%}")
+    c2.metric("En casos extremos puede ser",
+              f"{vp['CVaR_d']:.2%}")
+    c3.metric("Pérdida estimada en 1 año",
+              f"{vp['VaR_a']:.1%}")
 
-    # ── Tabla comparativa completa ────────────────────────────
-    st.markdown("#### Tabla Comparativa — 3 Métodos × 3 Niveles")
-    st.info("VaR = pérdida máxima esperada con la confianza indicada  |  CVaR = pérdida media en la cola (Expected Shortfall)")
-    df_tabla = tabla_comparativa(r)
-    st.dataframe(df_tabla, use_container_width=True, hide_index=True)
-
-    # ── Gráfico comparación de métodos ────────────────────────
-    st.plotly_chart(fig_comparacion_metodos(r), use_container_width=True)
-
-    # ── Distribución con líneas VaR/CVaR ─────────────────────
-    st.plotly_chart(
-        fig_distribucion_var(r, conf_sel, ticker_input),
-        use_container_width=True,
-    )
-
-    # ── Monte Carlo ───────────────────────────────────────────
-    st.plotly_chart(fig_montecarlo(vm, conf_sel), use_container_width=True)
-
-    # ── Backtesting ───────────────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Backtesting — Test de Kupiec (LR-uc)")
-    st.plotly_chart(
-        fig_backtesting(r, vp["VaR_d"], conf_sel, ticker_input),
-        use_container_width=True,
-    )
 
-    bk1, bk2, bk3, bk4 = st.columns(4)
-    bk1.metric("Observaciones",  f"{kup['T']:,}")
-    bk2.metric("Violaciones obs.", f"{kup['violaciones']}")
-    bk3.metric("Violaciones esp.", f"{kup.get('p_esperadas', 0):.1f}")
-    bk4.metric("Kupiec p-value",
-               f"{kup['p_value']:.4f}" if not np.isnan(kup.get("p_value", np.nan)) else "N/A",
-               delta="Válido ✓" if not kup["rechaza"] else "Inválido ✗",
-               delta_color="normal" if not kup["rechaza"] else "inverse")
+    # ── Generar figuras ───────────────────────────────────────
+    _fig_dist = fig_distribucion_var(r, conf_sel, ticker_input)
+    _fig_bt   = fig_backtesting(r, vp["VaR_d"], conf_sel, ticker_input)
+    msgs      = interpretar(r, vp, vh, vm, kup, conf_sel)
 
+    # ── Gráfico principal: histograma simple + 1 línea ────────
+    st.markdown("##### ¿Cuánto puedo perder en un día malo?")
+    st.caption(f"La línea roja muestra el límite de pérdida normal ({conf_sel:.0%} de confianza). "
+               "Los días en la zona roja son los peores del histórico.")
+    st.plotly_chart(_fig_dist, use_container_width=True)
+
+    # ── Backtesting simple ────────────────────────────────────
+    st.markdown("##### ¿Funcionó el modelo en el pasado?")
+    st.caption("Los puntos rojos son días donde la pérdida superó el límite. Si hay muy pocos, el modelo es confiable.")
+    st.plotly_chart(_fig_bt, use_container_width=True)
     if kup.get("advertencia"):
         st.info(kup["advertencia"])
     elif kup["rechaza"]:
-        st.error("El VaR subestima el riesgo real — demasiadas violaciones respecto a lo esperado.")
+        st.error(f"Hubo {kup['violaciones']} días con pérdidas mayores al límite (se esperaban ~{kup.get('p_esperadas',0):.0f}). El modelo puede quedarse corto.")
     else:
-        st.success("El modelo VaR supera el backtesting. Las violaciones son estadísticamente aceptables.")
+        st.success(f"Solo {kup['violaciones']} días superaron el límite. El modelo es confiable.")
 
-    # ── Interpretación automática ─────────────────────────────
+    # ── Análisis técnico avanzado (expander) ──────────────────
+    with st.expander("Ver análisis avanzado (Monte Carlo y comparación de métodos)", expanded=False):
+        st.plotly_chart(fig_montecarlo(vm, conf_sel), use_container_width=True)
+        st.plotly_chart(fig_comparacion_metodos(r), use_container_width=True)
+        df_tabla = tabla_comparativa(r)
+        st.dataframe(df_tabla, use_container_width=True, hide_index=True)
+
+    # ── Interpretación humana ─────────────────────────────────
     st.markdown("---")
-    st.markdown("#### Interpretación Automática")
-    msgs = interpretar(r, vp, vh, vm, kup, conf_sel)
+    st.markdown("#### ¿Qué significa esto para mi inversión?")
     col_a, col_b = st.columns(2)
     for i, m in enumerate(msgs):
         col = col_a if i % 2 == 0 else col_b
         fn  = {"success": col.success, "error": col.error,
                "warning": col.warning, "info": col.info}[m["tipo"]]
         fn(f"**{m['titulo']}**  \n{m['detalle']}")
+
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    kup_estado = "VÁLIDO ✓" if not kup.get("rechaza", True) else "INVÁLIDO ✗"
+    _metricas = [
+        {"label": "Nivel de confianza",          "valor": f"{conf_sel:.0%}"},
+        {"label": "VaR Paramétrico diario",      "valor": f"{vp['VaR_d']:.3%}"},
+        {"label": "VaR Histórico diario",        "valor": f"{vh['VaR_d']:.3%}"},
+        {"label": "VaR Monte Carlo diario",      "valor": f"{vm['VaR_d']:.3%}"},
+        {"label": "CVaR Paramétrico diario",     "valor": f"{vp['CVaR_d']:.3%}"},
+        {"label": "VaR Anual (param.)",          "valor": f"{vp['VaR_a']:.1%}"},
+        {"label": "CVaR Anual (param.)",         "valor": f"{vp['CVaR_a']:.1%}"},
+        {"label": "Backtesting Kupiec",          "valor": kup_estado},
+        {"label": "Violaciones observadas",      "valor": str(kup.get("violaciones", "—"))},
+    ]
+    _df_comp = tabla_comparativa(r)
+
+    html_report = generar_html(
+        modulo="Módulo 5 — VaR y CVaR",
+        ticker=ticker_input,
+        periodo=PERIODOS[periodo_sel],
+        metricas=_metricas,
+        secciones=[
+            {"titulo": "¿Cuánto puedo perder en un día malo?",
+             "caption": f"Zona roja = días con pérdida superior al VaR ({conf_sel:.0%}).",
+             "fig": _fig_dist},
+            {"titulo": "¿Funcionó el modelo en el pasado?",
+             "caption": "Puntos rojos = días donde la pérdida superó el límite estimado.",
+             "fig": _fig_bt},
+        ],
+        interpretaciones=msgs,
+        tablas=[{"titulo": "Comparación VaR — 3 métodos × 3 niveles", "df": _df_comp}],
+    )
+    excel_bytes = generar_excel(
+        modulo="Módulo 5 — VaR y CVaR",
+        ticker=ticker_input,
+        metricas=_metricas,
+        tablas=[{"titulo": "Comparacion VaR", "df": _df_comp}],
+        interpretaciones=msgs,
+    )
+    seccion_descarga(html_report, excel_bytes, ticker_input, "M5_VaR")

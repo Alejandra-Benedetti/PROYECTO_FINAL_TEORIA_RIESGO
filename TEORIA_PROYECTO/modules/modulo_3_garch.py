@@ -181,32 +181,43 @@ def pronosticar(res, horizon: int = 10) -> pd.DataFrame:
 # ─────────────────────────────────────────────────────────────
 
 def fig_volatilidad_condicional(res, r: pd.Series, nombre: str) -> go.Figure:
-    """Rendimientos + volatilidad condicional superpuesta."""
+    """Volatilidad en el tiempo. Pregunta: ¿Cuándo hay más riesgo?"""
     vol = res.conditional_volatility
+    vol_actual = float(vol.iloc[-1])
+    vol_media  = float(vol.mean())
+    nivel = "ALTO" if vol_actual > vol_media * 1.1 else ("BAJO" if vol_actual < vol_media * 0.9 else "NORMAL")
 
-    fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True,
-        vertical_spacing=0.04,
-        row_heights=[0.5, 0.5],
-        subplot_titles=["Rendimientos (%)", f"Volatilidad Condicional — {nombre}"],
+    fig = go.Figure()
+    # Zona de referencia (media ± 50%)
+    fig.add_hrect(
+        y0=0, y1=vol_media,
+        fillcolor="rgba(38,166,154,0.06)", line_width=0,
+        annotation_text="Nivel de riesgo normal",
+        annotation_position="top right",
+        annotation_font=dict(color="#26a69a", size=11),
     )
-    # Rendimientos
-    colores = ["#26a69a" if v >= 0 else "#ef5350" for v in r]
-    fig.add_trace(go.Bar(
-        x=r.index, y=r.values,
-        name="r_t (%)", marker_color=colores, opacity=0.7,
-    ), row=1, col=1)
-
-    # Volatilidad condicional
     fig.add_trace(go.Scatter(
         x=vol.index, y=vol.values,
-        name="σ_t (%)", line=dict(color="#FF9800", width=1.8),
+        name="Nivel de riesgo",
+        line=dict(color="#FF9800", width=2.2),
         fill="tozeroy", fillcolor="rgba(255,152,0,0.10)",
-    ), row=2, col=1)
-
+    ))
+    fig.add_hline(
+        y=vol_media,
+        line=dict(color="rgba(255,255,255,0.35)", dash="dash", width=1.5),
+        annotation_text=f"Promedio: {vol_media:.2f}%",
+        annotation_position="right",
+        annotation_font=dict(size=11),
+    )
     fig.update_layout(
-        height=480, showlegend=False,
-        title=f"Volatilidad Condicional — {nombre}",
+        title=dict(
+            text=f"¿Cuándo hay más riesgo?  |  Riesgo actual: {vol_actual:.2f}% ({nivel})",
+            font=dict(size=15),
+        ),
+        xaxis_title="Fecha",
+        yaxis_title="Nivel de riesgo diario (%)",
+        height=380,
+        showlegend=False,
         **_DARK,
     )
     return fig
@@ -327,80 +338,68 @@ def fig_comparacion_aic(resultados: dict) -> go.Figure:
 def interpretar(resultados: dict, mejor: str,
                 diag: dict, fc_df: pd.DataFrame,
                 r: pd.Series) -> list[dict]:
-    """Genera señales interpretativas automáticas."""
+    """Genera señales interpretativas en lenguaje humano."""
     msgs = []
     res_mejor = resultados.get(mejor)
 
-    # Mejor modelo
-    msgs.append({
-        "titulo": f"🏆 Mejor modelo: {mejor}",
-        "detalle": (f"Menor AIC = {res_mejor.aic:,.2f}. "
-                    f"Mayor log-verosimilitud = {res_mejor.loglikelihood:,.2f}."),
-        "tipo": "success",
-    })
+    # Nivel de riesgo actual vs pronóstico
+    vol_actual = float(res_mejor.conditional_volatility.iloc[-1]) if res_mejor else 0
+    vol_pron   = float(fc_df["Vol. (%)"].mean())
 
-    # Persistencia
+    if vol_pron > vol_actual * 1.05:
+        msgs.append({
+            "titulo": "🔴 El riesgo podría aumentar próximamente",
+            "detalle": (f"El nivel de riesgo actual es {vol_actual:.2f}%. "
+                        f"El modelo estima que podría subir a {vol_pron:.2f}% en los próximos días."),
+            "tipo": "error",
+        })
+    elif vol_pron < vol_actual * 0.95:
+        msgs.append({
+            "titulo": "🟢 El riesgo podría reducirse próximamente",
+            "detalle": (f"El nivel de riesgo actual es {vol_actual:.2f}%. "
+                        f"El modelo estima que podría bajar a {vol_pron:.2f}%. "
+                        "Un entorno más tranquilo se avecina."),
+            "tipo": "success",
+        })
+    else:
+        msgs.append({
+            "titulo": "🟡 El riesgo se mantiene estable",
+            "detalle": (f"El nivel de riesgo actual ({vol_actual:.2f}%) probablemente continuará "
+                        "similar en los próximos días. Sin cambios bruscos esperados."),
+            "tipo": "info",
+        })
+
+    # Persistencia del riesgo (GARCH)
     if mejor == "GARCH(1,1)" and res_mejor is not None:
         params = res_mejor.params
         a = float(params.get("alpha[1]", 0))
         b = float(params.get("beta[1]", 0))
         pers = a + b
-        tipo_p = "error" if pers > 0.97 else ("warning" if pers > 0.90 else "info")
-        msgs.append({
-            "titulo": f"📊 Persistencia GARCH: α+β = {pers:.4f}",
-            "detalle": ("Alta persistencia: la volatilidad tarda mucho en volver a su media."
-                        if pers > 0.90 else
-                        "Persistencia moderada: la volatilidad revierte con rapidez razonable."),
-            "tipo": tipo_p,
-        })
+        if pers > 0.90:
+            msgs.append({
+                "titulo": "🟠 Cuando hay riesgo alto, tarda en calmarse",
+                "detalle": (f"El riesgo es persistente ({pers:.2f}/1.00). "
+                            "Si el mercado se agita, suele seguir agitado durante bastante tiempo."),
+                "tipo": "warning",
+            })
+        else:
+            msgs.append({
+                "titulo": "🟢 El riesgo se calma con rapidez",
+                "detalle": (f"El riesgo es poco persistente ({pers:.2f}/1.00). "
+                            "Después de un periodo de agitación, el activo tiende a estabilizarse rápido."),
+                "tipo": "success",
+            })
 
-    # Residuos
-    if not diag["normal"]:
-        msgs.append({
-            "titulo": "🔴 Residuos no normales",
-            "detalle": (f"JB p-value = {diag['jb_p']:.4f} < 0.05. "
-                        "El modelo no captura completamente las colas pesadas. "
-                        "Considerar distribución t-Student."),
-            "tipo": "error",
-        })
-    else:
-        msgs.append({
-            "titulo": "🟢 Residuos compatibles con normalidad",
-            "detalle": f"JB p-value = {diag['jb_p']:.4f} ≥ 0.05. Buen ajuste.",
-            "tipo": "success",
-        })
-
-    # Volatilidad actual vs pronóstico
-    vol_actual = float(res_mejor.conditional_volatility.iloc[-1]) if res_mejor else 0
-    vol_pron   = float(fc_df["Vol. (%)"].mean())
-    if vol_pron > vol_actual * 1.05:
-        msgs.append({
-            "titulo": "⚠️ Aumento de volatilidad proyectado",
-            "detalle": f"Volatilidad actual: {vol_actual:.4f}% → Pronóstico medio: {vol_pron:.4f}%. Se espera mayor riesgo.",
-            "tipo": "warning",
-        })
-    elif vol_pron < vol_actual * 0.95:
-        msgs.append({
-            "titulo": "📉 Disminución de volatilidad proyectada",
-            "detalle": f"Volatilidad actual: {vol_actual:.4f}% → Pronóstico medio: {vol_pron:.4f}%. Entorno más estable.",
-            "tipo": "success",
-        })
-    else:
-        msgs.append({
-            "titulo": "↔️ Volatilidad estable proyectada",
-            "detalle": f"Pronóstico similar al nivel actual ({vol_pron:.4f}%).",
-            "tipo": "info",
-        })
-
-    # EGARCH vs GARCH — asimetría
+    # Efecto apalancamiento (EGARCH)
     r_egarch = resultados.get("EGARCH(1,1)")
     if r_egarch is not None:
         try:
             gamma = float(r_egarch.params.get("gamma[1]", 0))
             if gamma < -0.05:
                 msgs.append({
-                    "titulo": "🟠 Efecto apalancamiento confirmado (EGARCH)",
-                    "detalle": f"γ = {gamma:.4f} < 0. Las caídas generan más volatilidad que las subidas de igual magnitud.",
+                    "titulo": "🟠 Las caídas generan más nerviosismo que las subidas",
+                    "detalle": ("Cuando el activo baja, el riesgo sube más que cuando sube. "
+                                "Esto es habitual en acciones y puede indicar mayor fragilidad."),
                     "tipo": "warning",
                 })
         except Exception:
@@ -473,87 +472,97 @@ def contenido_garch():
     mejor_n   = mejor_modelo(resultados)
     res_mejor = resultados[mejor_n]
 
-    # ── Fórmulas ──────────────────────────────────────────────
-    with st.expander("Fórmulas de los modelos", expanded=False):
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown("**ARCH(1)**")
-            st.latex(r"\sigma_t^2 = \alpha_0 + \alpha_1\epsilon_{t-1}^2")
-        with c2:
-            st.markdown("**GARCH(1,1)**")
-            st.latex(r"\sigma_t^2 = \alpha_0 + \alpha_1\epsilon_{t-1}^2 + \beta_1\sigma_{t-1}^2")
-        with c3:
-            st.markdown("**EGARCH(1,1)**")
-            st.latex(r"\ln(\sigma_t^2) = \omega + \alpha\frac{\epsilon_{t-1}}{\sigma_{t-1}} + \gamma\left|\frac{\epsilon_{t-1}}{\sigma_{t-1}}\right| + \beta\ln(\sigma_{t-1}^2)")
+    diag  = diagnosticar(res_mejor)
+    fc_df = pronosticar(res_mejor, int(horizon))
 
-    # ── Tabla comparativa ─────────────────────────────────────
+    # ── Métricas simples ──────────────────────────────────────
+    vol_act  = float(res_mejor.conditional_volatility.iloc[-1])
+    vol_med  = float(res_mejor.conditional_volatility.mean())
+    vol_pron = float(fc_df["Vol. (%)"].mean())
+    nivel    = "🔴 ALTO" if vol_act > vol_med * 1.1 else ("🟢 BAJO" if vol_act < vol_med * 0.9 else "🟡 NORMAL")
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Riesgo actual",         f"{vol_act:.2f}%",   delta=nivel)
+    c2.metric("Riesgo promedio hist.", f"{vol_med:.2f}%")
+    c3.metric(f"Riesgo en {int(horizon)} días (estimado)", f"{vol_pron:.2f}%")
+
     st.markdown("---")
-    st.markdown("#### Comparación de Modelos")
-    st.info(f"**Mejor modelo por AIC: {mejor_n}**  —  Mayor Log-Likelihood → mejor ajuste  |  Menor AIC/BIC → mejor modelo")
 
-    tabla = tabla_comparacion(resultados)
-    st.dataframe(tabla, use_container_width=True, hide_index=True)
+    # ── Generar figuras ───────────────────────────────────────
+    _fig_vol  = fig_volatilidad_condicional(res_mejor, r, mejor_n)
+    _fig_fc   = fig_pronostico(res_mejor, r, int(horizon), mejor_n)
+    msgs      = interpretar(resultados, mejor_n, diag, fc_df, r)
 
-    st.plotly_chart(fig_comparacion_aic(resultados), use_container_width=True)
-
-    # ── Parámetros del mejor modelo ───────────────────────────
-    st.markdown(f"#### Parámetros — {mejor_n}")
-    params_df = pd.DataFrame({
-        "Parámetro": res_mejor.params.index,
-        "Valor":     res_mejor.params.values.round(6),
-        "Std. Error":res_mejor.std_err.values.round(6),
-        "t-stat":    res_mejor.tvalues.values.round(4),
-        "p-value":   res_mejor.pvalues.values.round(6),
-    })
-    st.dataframe(params_df, use_container_width=True, hide_index=True)
-
-    # ── Volatilidad condicional ────────────────────────────────
-    st.markdown("---")
-    st.markdown("#### Volatilidad Condicional")
-    st.plotly_chart(
-        fig_volatilidad_condicional(res_mejor, r, mejor_n),
-        use_container_width=True,
-    )
-
-    # ── Diagnóstico ───────────────────────────────────────────
-    st.markdown("#### Diagnóstico de Residuos")
-    diag = diagnosticar(res_mejor)
-    st.plotly_chart(fig_residuos(diag, mejor_n), use_container_width=True)
-
-    col_jb1, col_jb2, col_jb3 = st.columns(3)
-    col_jb1.metric("JB Estadístico", f"{diag['jb_stat']:,.2f}")
-    col_jb2.metric("JB p-value",     f"{diag['jb_p']:.6f}")
-    col_jb3.metric("Residuos normales",
-                   "Sí ✓" if diag["normal"] else "No ✗",
-                   delta_color="normal" if diag["normal"] else "inverse",
-                   delta="p ≥ 0.05" if diag["normal"] else "p < 0.05")
+    # ── Gráfico principal: Volatilidad en el tiempo ───────────
+    st.markdown("##### ¿Cuándo hay más riesgo?")
+    st.caption("Cuando la línea sube, el activo se vuelve más inestable y arriesgado. Cuando baja, es más tranquilo.")
+    st.plotly_chart(_fig_vol, use_container_width=True)
 
     # ── Pronóstico ────────────────────────────────────────────
+    st.markdown("##### ¿Cuánto riesgo se espera próximamente?")
+    st.caption("La línea punteada muestra el riesgo estimado para los próximos días.")
+    st.plotly_chart(_fig_fc, use_container_width=True)
+
+    # ── Análisis técnico avanzado (expander) ──────────────────
+    with st.expander("Ver análisis técnico avanzado (modelos y residuos)", expanded=False):
+        st.info(f"**Mejor modelo por AIC: {mejor_n}**")
+        tabla = tabla_comparacion(resultados)
+        st.dataframe(tabla, use_container_width=True, hide_index=True)
+        st.plotly_chart(fig_comparacion_aic(resultados), use_container_width=True)
+        st.plotly_chart(fig_residuos(diag, mejor_n), use_container_width=True)
+
+    # ── Interpretación humana ─────────────────────────────────
     st.markdown("---")
-    st.markdown(f"#### Pronóstico de Volatilidad — {int(horizon)} días")
-    fc_df = pronosticar(res_mejor, int(horizon))
-    st.plotly_chart(fig_pronostico(res_mejor, r, int(horizon), mejor_n),
-                    use_container_width=True)
-
-    col_fc1, col_fc2, col_fc3 = st.columns(3)
-    col_fc1.metric("Vol. actual (%)", f"{res_mejor.conditional_volatility.iloc[-1]:.4f}")
-    col_fc2.metric("Vol. pron. media (%)", f"{fc_df['Vol. (%)'].mean():.4f}")
-    col_fc3.metric("Vol. anual pron.", f"{fc_df['Vol. Anual'].mean() * np.sqrt(252) / 100:.2%}")
-
-    with st.expander("Tabla de pronóstico completa"):
-        fc_show = fc_df.copy()
-        fc_show["Vol. (%)"]    = fc_show["Vol. (%)"].map("{:.4f}".format)
-        fc_show["Vol. Anual"]  = fc_show["Vol. Anual"].map("{:.4f}".format)
-        fc_show["Varianza"]    = fc_show["Varianza"].map("{:.6f}".format)
-        st.dataframe(fc_show, use_container_width=True, hide_index=True)
-
-    # ── Interpretación automática ─────────────────────────────
-    st.markdown("---")
-    st.markdown("#### Interpretación Automática")
-    msgs = interpretar(resultados, mejor_n, diag, fc_df, r)
+    st.markdown("#### ¿Qué nos dice el modelo de riesgo?")
     col_a, col_b = st.columns(2)
     for i, m in enumerate(msgs):
         col = col_a if i % 2 == 0 else col_b
         fn  = {"success": col.success, "error": col.error,
                "warning": col.warning, "info": col.info}[m["tipo"]]
         fn(f"**{m['titulo']}**  \n{m['detalle']}")
+
+    # ── Descarga ──────────────────────────────────────────────
+    from utils.reporte import generar_html, generar_excel, seccion_descarga
+
+    _metricas = [
+        {"label": "Mejor modelo",          "valor": mejor_n},
+        {"label": "Riesgo actual",         "valor": f"{vol_act:.3f}%",  "delta": nivel},
+        {"label": "Riesgo promedio hist.", "valor": f"{vol_med:.3f}%"},
+        {"label": f"Riesgo estimado {int(horizon)}d",
+         "valor": f"{vol_pron:.3f}%"},
+        {"label": "Residuos normales",     "valor": "Sí" if diag["normal"] else "No"},
+        {"label": "JB p-value",            "valor": f"{diag['jb_p']:.4f}"},
+    ]
+    _df_tabla_comp = tabla_comparacion(resultados)
+    _df_fc = fc_df.round(6)
+
+    html_report = generar_html(
+        modulo="Módulo 3 — GARCH / Volatilidad",
+        ticker=ticker_input,
+        periodo=PERIODOS[periodo_sel],
+        metricas=_metricas,
+        secciones=[
+            {"titulo": "¿Cuándo hay más riesgo?",
+             "caption": "Cuando la línea sube, el activo se vuelve más inestable.",
+             "fig": _fig_vol},
+            {"titulo": "¿Cuánto riesgo se espera próximamente?",
+             "caption": "La línea punteada muestra el riesgo estimado para los próximos días.",
+             "fig": _fig_fc},
+        ],
+        interpretaciones=msgs,
+        tablas=[
+            {"titulo": "Comparación de modelos (AIC/BIC)", "df": _df_tabla_comp},
+            {"titulo": f"Pronóstico de volatilidad ({int(horizon)} días)", "df": _df_fc},
+        ],
+    )
+    excel_bytes = generar_excel(
+        modulo="Módulo 3 — GARCH / Volatilidad",
+        ticker=ticker_input,
+        metricas=_metricas,
+        tablas=[
+            {"titulo": "Comparacion modelos",   "df": _df_tabla_comp},
+            {"titulo": f"Pronostico {int(horizon)}d", "df": _df_fc},
+        ],
+        interpretaciones=msgs,
+    )
+    seccion_descarga(html_report, excel_bytes, ticker_input, "M3_GARCH")
