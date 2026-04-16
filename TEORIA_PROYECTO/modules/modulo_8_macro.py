@@ -431,11 +431,18 @@ def contenido_macro():
         st.error("No hay activos disponibles (solo benchmark).")
         return
 
+    # Preservar selección previa; descartar opciones que ya no existen
+    _m8key = "m8_sel_activos"
+    if _m8key in st.session_state:
+        _prev = [x for x in st.session_state[_m8key] if x in activos_disp]
+        if _prev:
+            st.session_state[_m8key] = _prev
+
     sel_activos = st.multiselect(
         "Activos del portafolio (igual ponderado):",
         options=activos_disp,
         default=activos_disp,
-        key="m8_sel_activos",
+        key=_m8key,
     )
     if not sel_activos:
         st.info("Selecciona al menos un activo para construir el portafolio.")

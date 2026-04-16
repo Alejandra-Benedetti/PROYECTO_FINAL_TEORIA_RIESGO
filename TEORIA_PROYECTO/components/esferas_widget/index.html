@@ -35,18 +35,22 @@ body {
 
 .estado { font-size: 0.72rem; font-weight: 600; color: #94a3b8; margin-bottom: 10px; }
 
+/* ── Contenedor del anillo ────────────────────────── */
 .ring-wrap { position: relative; width: 560px; height: 560px; }
+
+/* Guía circular punteada (radio 200px, centrada en 280,280) */
 .ring-wrap::before {
   content: '';
   position: absolute;
-  width: 398px; height: 398px;
-  top: 81px; left: 81px;
+  width:  400px; height: 400px;
+  top:     80px; left:   80px;
   border-radius: 50%;
   border: 2px dashed rgba(31,119,180,0.22);
   pointer-events: none;
 }
 
-/* ── Esfera base ─────────────────────────── */
+/* ── Esfera base ─────────────────────────────────── */
+/*  Todas las esferas modulares: 100 × 100 px        */
 .esfera {
   position: absolute;
   width: 100px; height: 100px;
@@ -65,7 +69,7 @@ body {
 }
 .esfera:active { transform: scale(1.04); }
 
-/* ── Activa ──────────────────────────────── */
+/* ── Activa ──────────────────────────────────────── */
 .esfera-activa {
   border: 3.5px solid #0d47a1 !important;
   background: radial-gradient(circle at 33% 28%, #ffffff 0%, #d4e8ff 48%, #aed0f5 100%) !important;
@@ -82,11 +86,11 @@ body {
     0 10px 24px rgba(0,0,0,0.14) !important;
 }
 
-/* ── Esfera central DATOS ────────────────── */
+/* ── Esfera central DATOS (130×130, centrada en 280,280) */
 .esfera-central {
   position: absolute;
   width: 130px; height: 130px;
-  top: 215px; left: 215px;
+  top: 215px; left: 215px;          /* 280-65 = 215 */
   border-radius: 50%;
   background: radial-gradient(circle at 33% 28%, #ffffff 0%, #dbeeff 52%, #aed0f5 100%);
   border: 4px solid #1F77B4;
@@ -107,22 +111,37 @@ body {
     0 10px 24px rgba(0,0,0,0.14);
 }
 
-/* ── Texto ───────────────────────────────── */
+/* ── Texto ───────────────────────────────────────── */
 .e-label { font-size: 0.60rem; font-weight: 700; color: #1e3a5f; line-height: 1.4; padding: 0 7px; }
 .e-num   { font-size: 0.50rem; color: #5a8fc2; font-weight: 600; margin-top: 2px; }
 .e-centro-label { font-size: 1.0rem; font-weight: 700; color: #1F77B4; letter-spacing: 2.5px; }
 .e-centro-sub   { font-size: 0.55rem; color: #5a8fc2; margin-top: 2px; font-weight: 500; }
 
-/* ── Posiciones reloj (radio 200px, centro 280,280) ── */
-/* 12:00 */ .m1   { top:  30px; left: 230px; }
-/* 01:20 */ .m2   { top:  93px; left: 393px; }
-/* 02:40 */ .m3   { top: 197px; left: 458px; }
-/* 04:00 */ .m4   { top: 315px; left: 430px; }
-/* 05:20 */ .m5   { top: 402px; left: 339px; }
-/* 06:40 */ .m6   { top: 420px; left: 181px; }
-/* 08:00 */ .m7   { top: 345px; left:  82px; }
-/* 09:20 */ .m8   { top: 211px; left:  40px; }
-/* 10:40 */ .comp { top: 100px; left:  75px; }
+/*
+  ── Posiciones (radio 200px, centro 280,280) ─────────
+  Fórmula:  cx = 280 + 200·sin(θ)   cy = 280 − 200·cos(θ)
+            top = cy − 50           left = cx − 50
+  θ arranca en 0° (12 en punto) y avanza 40° en sentido horario.
+
+  M1   θ=  0°  top= 30  left=230
+  M2   θ= 40°  top= 77  left=359
+  M3   θ= 80°  top=195  left=427
+  M4   θ=120°  top=330  left=403
+  M5   θ=160°  top=418  left=298
+  M6   θ=200°  top=418  left=162
+  M7   θ=240°  top=330  left= 57
+  M8   θ=280°  top=195  left= 33
+  COMP θ=320°  top= 77  left=101
+*/
+.m1   { top:  30px; left: 230px; }
+.m2   { top:  77px; left: 359px; }
+.m3   { top: 195px; left: 427px; }
+.m4   { top: 330px; left: 403px; }
+.m5   { top: 418px; left: 298px; }
+.m6   { top: 418px; left: 162px; }
+.m7   { top: 330px; left:  57px; }
+.m8   { top: 195px; left:  33px; }
+.comp { top:  77px; left: 101px; }
 </style>
 </head>
 <body>
@@ -147,64 +166,65 @@ body {
     <div class="e-centro-sub">Yahoo Finance</div>
   </div>
 
-  <!-- M1 12:00 -->
+  <!-- M1  0° -->
   <div class="esfera m1" id="sphere-m1" onclick="onSphereClick('m1')">
     <div class="e-label">Analisis<br>Tecnico</div>
     <div class="e-num">M 1</div>
   </div>
 
-  <!-- M2 01:30 -->
+  <!-- M2  40° -->
   <div class="esfera m2" id="sphere-m2" onclick="onSphereClick('m2')">
     <div class="e-label">Rendim.<br>Volatilidad</div>
     <div class="e-num">M 2</div>
   </div>
 
-  <!-- M3 03:00 -->
+  <!-- M3  80° -->
   <div class="esfera m3" id="sphere-m3" onclick="onSphereClick('m3')">
     <div class="e-label">ARCH<br>GARCH</div>
     <div class="e-num">M 3</div>
   </div>
 
-  <!-- M4 04:30 -->
+  <!-- M4 120° -->
   <div class="esfera m4" id="sphere-m4" onclick="onSphereClick('m4')">
     <div class="e-label">CAPM<br>Beta</div>
     <div class="e-num">M 4</div>
   </div>
 
-  <!-- M5 06:00 -->
+  <!-- M5 160° -->
   <div class="esfera m5" id="sphere-m5" onclick="onSphereClick('m5')">
     <div class="e-label">VaR<br>CVaR</div>
     <div class="e-num">M 5</div>
   </div>
 
-  <!-- M6 07:30 -->
+  <!-- M6 200° -->
   <div class="esfera m6" id="sphere-m6" onclick="onSphereClick('m6')">
     <div class="e-label">Markowitz</div>
     <div class="e-num">M 6</div>
   </div>
 
-  <!-- M7 09:00 -->
+  <!-- M7 240° -->
   <div class="esfera m7" id="sphere-m7" onclick="onSphereClick('m7')">
     <div class="e-label">Senales<br>Trading</div>
     <div class="e-num">M 7</div>
   </div>
 
-  <!-- M8 09:20 -->
+  <!-- M8 280° -->
   <div class="esfera m8" id="sphere-m8" onclick="onSphereClick('m8')">
     <div class="e-label">Macro<br>Benchmark</div>
     <div class="e-num">M 8</div>
   </div>
 
-  <!-- COMP 10:40 -->
-  <div class="esfera comp" id="sphere-comp" onclick="onSphereClick('comp')" style="border-color:#764ba2; background: radial-gradient(circle at 33% 28%,#fff 0%,#ede7f6 48%,#ce93d8 100%);">
+  <!-- COMP 320° -->
+  <div class="esfera comp" id="sphere-comp" onclick="onSphereClick('comp')"
+       style="border-color:#764ba2; background:radial-gradient(circle at 33% 28%,#fff 0%,#ede7f6 48%,#ce93d8 100%);">
     <div class="e-label" style="color:#4a148c;">Compa&shy;ración</div>
-    <div class="e-num" style="color:#7b1fa2;">⊕</div>
+    <div class="e-num"   style="color:#7b1fa2;">⊕</div>
   </div>
 
 </div>
 
 <script>
-// ── Progreso por modulo ───────────────────────────────
+// ── Progreso por modulo ──────────────────────────────
 var PROGRESO = {
   "datos": 5,
   "m1": 15, "m2": 26, "m3": 37,
@@ -217,9 +237,9 @@ function sendMsg(type, data) {
   var msg = Object.assign({ isStreamlitMessage: true, type: type }, data || {});
   window.parent.postMessage(msg, "*");
 }
-function onReady()     { sendMsg("streamlit:componentReady", { apiVersion: 1 }); }
-function setHeight()   { sendMsg("streamlit:setFrameHeight", { height: document.body.scrollHeight + 16 }); }
-function sendValue(v)  { sendMsg("streamlit:setComponentValue", { value: v, dataType: "json" }); }
+function onReady()    { sendMsg("streamlit:componentReady", { apiVersion: 1 }); }
+function setHeight()  { sendMsg("streamlit:setFrameHeight", { height: document.body.scrollHeight + 16 }); }
+function sendValue(v) { sendMsg("streamlit:setComponentValue", { value: v, dataType: "json" }); }
 
 // ── Recibir datos desde Python ────────────────────────
 window.addEventListener("message", function(evt) {
@@ -242,7 +262,7 @@ function onSphereClick(moduleKey) {
   sendValue(moduleKey);
 }
 
-// ── Actualizar esfera activa (resaltar) ───────────────
+// ── Resaltar esfera activa ────────────────────────────
 function updateActiveSphere(activeKey) {
   document.querySelectorAll('.esfera, .esfera-central').forEach(function(el) {
     el.classList.remove('esfera-activa');

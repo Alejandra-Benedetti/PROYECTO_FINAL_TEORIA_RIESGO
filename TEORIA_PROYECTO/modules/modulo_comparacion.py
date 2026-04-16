@@ -447,11 +447,18 @@ def contenido_comparacion():
         st.warning("Se requieren al menos 2 activos (sin benchmark) para la comparación.")
         return
 
+    # Preservar selección previa; descartar opciones que ya no existen
+    _ckey = "comp_sel_activos"
+    if _ckey in st.session_state:
+        _prev = [x for x in st.session_state[_ckey] if x in activos_disp]
+        if _prev:
+            st.session_state[_ckey] = _prev
+
     sel = st.multiselect(
         "Activos a comparar:",
         options=activos_disp,
         default=activos_disp,
-        key="comp_sel_activos",
+        key=_ckey,
     )
     if len(sel) < 2:
         st.info("Selecciona al menos 2 activos.")
@@ -583,7 +590,7 @@ def contenido_comparacion():
 
     _fig_rank   = _fig_ranking(df_ranked)
     _fig_heat   = _fig_heatmap(df_raw)
-    _fig_radar  = _fig_radar(df_norm)
+    _fig_radar_dl = _fig_radar(df_norm)
     _fig_b100   = _fig_base100(datos, sel)
     _fig_score  = _fig_score_breakdown(df_norm, pesos)
 
@@ -617,7 +624,7 @@ def contenido_comparacion():
              "fig": _fig_heat},
             {"titulo": "Radar Comparativo",
              "caption": "Métricas normalizadas 0-1. Mayor área = mejor perfil general.",
-             "fig": _fig_radar},
+             "fig": _fig_radar_dl},
             {"titulo": "Descomposición del Score",
              "caption": "Contribución de cada dimensión al score final.",
              "fig": _fig_score},

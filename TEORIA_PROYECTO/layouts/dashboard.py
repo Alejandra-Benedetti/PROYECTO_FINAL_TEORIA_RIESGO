@@ -310,8 +310,11 @@ CSS_DISENO = """
 """
 
 # ============================================================
-# MAPA DE MODULOS Y PROGRESO
+# ORDEN Y MAPA DE MODULOS
 # ============================================================
+
+# Orden secuencial de navegación (◀ / ▶)
+_ORDEN_MODULOS = ["datos", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "comp"]
 
 MODULOS_MAP = {
     "datos":  ("DATOS — Yahoo Finance",               "contenido_datos"),
@@ -654,15 +657,60 @@ def contenido_macro():
 
 @st.dialog("RiskLab USTA", width="large")
 def _abrir_modulo():
+    total = len(_ORDEN_MODULOS)
+
+    # ── Columnas de navegación ────────────────────────────
+    col_prev, col_titulo, col_next = st.columns([1, 9, 1])
+
+    # 1) Leer módulo ANTES de los botones
     mod = st.session_state.get("modulo_activo", "datos")
-    titulo = MODULOS_MAP.get(mod, ("Modulo",))[0]
+    idx = _ORDEN_MODULOS.index(mod) if mod in _ORDEN_MODULOS else 0
+
+    # 2) Botón ◀  (actualiza session_state en el mismo render)
+    with col_prev:
+        if st.button(
+            "◀",
+            key="btn_mod_prev",
+            use_container_width=True,
+            disabled=(idx == 0),
+            help=MODULOS_MAP[_ORDEN_MODULOS[idx - 1]][0] if idx > 0 else "",
+        ):
+            st.session_state.modulo_activo = _ORDEN_MODULOS[idx - 1]
+
+    # 3) Re-leer DESPUÉS del ◀ — si se pulsó, ya tiene el valor nuevo
+    mod = st.session_state.get("modulo_activo", "datos")
+    idx = _ORDEN_MODULOS.index(mod) if mod in _ORDEN_MODULOS else 0
+
+    # 4) Título con contador
+    with col_titulo:
+        st.markdown(
+            f'<div style="font-size:1.05rem;font-weight:700;color:#1e293b;'
+            f'border-left:4px solid #667eea;padding:4px 0 4px 12px;">'
+            f'{MODULOS_MAP[mod][0]}'
+            f'<span style="font-size:0.75rem;font-weight:400;color:#94a3b8;'
+            f'margin-left:10px;">{idx + 1}&nbsp;/&nbsp;{total}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+    # 5) Botón ▶
+    with col_next:
+        if st.button(
+            "▶",
+            key="btn_mod_next",
+            use_container_width=True,
+            disabled=(idx == total - 1),
+            help=MODULOS_MAP[_ORDEN_MODULOS[idx + 1]][0] if idx < total - 1 else "",
+        ):
+            st.session_state.modulo_activo = _ORDEN_MODULOS[idx + 1]
+
+    # 6) Re-leer de nuevo por si se pulsó ▶
+    mod     = st.session_state.get("modulo_activo", "datos")
     fn_name = MODULOS_MAP.get(mod, (None, None))[1]
-    st.markdown(
-        f'<div style="font-size:1.1rem; font-weight:700; color:#1e293b; '
-        f'border-left:4px solid #667eea; padding:4px 0 6px 12px; '
-        f'margin-bottom:14px;">{titulo}</div>',
-        unsafe_allow_html=True,
-    )
+
+    st.divider()
+
+    # ── Contenido del módulo ─────────────────────────────
     fns = {
         "contenido_datos":            contenido_datos,
         "contenido_analisis_tecnico": contenido_analisis_tecnico,
@@ -697,6 +745,7 @@ def mostrar_dashboard():
         "modulo_activo":       "datos",
         "sphere_click":        None,
         "modulos_completados": [],
+        "modal_open":          False,
     }.items():
         if k not in st.session_state:
             st.session_state[k] = v
@@ -714,10 +763,17 @@ def mostrar_dashboard():
         default=None,
     )
 
-    # Click nuevo → abrir modal del modulo
+    # Click en esfera → abrir modal para ese módulo
+    # (sphere_click NO se modifica desde los botones ◀/▶ para no interferir)
     if clicked is not None and clicked != st.session_state.sphere_click:
-        st.session_state.sphere_click   = clicked
-        st.session_state.modulo_activo  = clicked
+        st.session_state.sphere_click  = clicked
+        st.session_state.modulo_activo = clicked
+        st.session_state.modal_open    = True
+
+    # Abrir modal — se mantiene abierto mientras modal_open sea True.
+    # Los botones ◀/▶ solo cambian modulo_activo; el botón en sí
+    # dispara el re-render de Streamlit sin cerrar el diálogo.
+    if st.session_state.get("modal_open", False):
         _abrir_modulo()
 
     # Nada mas debajo del diagrama
